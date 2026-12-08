@@ -56,6 +56,7 @@ public:
     ygg::float_t evaluate(const StateView<Kind>& state) override;
     [[nodiscard]] HeuristicPtr<Kind> make_worker(ygg::ExecutionContextPtr execution_context) const override;
     [[nodiscard]] const urd::Store<urd::set<formalism::ActionRowView>>* get_relaxed_plan() const override;
+    [[nodiscard]] const formalism::AtomViewList<GroundTag, formalism::FluentTag>* get_useful_atoms() const override;
     void print_summary(size_t verbosity) const override;
     void absorb_statistics(const Heuristic<Kind>& worker) override;
 

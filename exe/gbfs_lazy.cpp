@@ -29,6 +29,10 @@ try
     cli::add_common_arguments(program);
     program.add_argument("--max-time").scan<'u', uint64_t>().help("The search time limit in seconds; the search then stops with OUT_OF_TIME.");
     program.add_argument("--disable-preferred-actions").default_value(false).implicit_value(true).help("Disable preferred action queues.");
+    program.add_argument("--atom-preferred")
+        .default_value(false)
+        .implicit_value(true)
+        .help("Prefer successors that contain an atom achieved by the relaxed plan instead of successors of its ground actions.");
 
     return cli::run(
         argc,
@@ -44,6 +48,7 @@ try
             if (const auto max_time = program.present<uint64_t>("--max-time"))
                 options.search_budget.max_time = std::chrono::seconds(*max_time);
             options.use_preferred_actions = !program.get<bool>("--disable-preferred-actions");
+            options.use_atom_preferred = program.get<bool>("--atom-preferred");
             return planning::gbfs_lazy::find_solution(*search.task,
                                                       *search.state_repository,
                                                       *search.axiom_evaluator,

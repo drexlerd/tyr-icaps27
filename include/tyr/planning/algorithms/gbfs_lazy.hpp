@@ -46,6 +46,9 @@ struct Options
     SearchBudget search_budget;
     CostMode cost_mode = CostMode::GENERAL;
     bool use_preferred_actions = true;
+    /// Prefer the successors that contain a fluent atom achieved by the relaxed plan (Powerlifted's preferred operators) instead of the successors of
+    /// the relaxed plan's ground actions.
+    bool use_atom_preferred = false;
     ygg::uint_t boost_preferred_queue = default_boost_preferred_queue;
     /// Values above one enable parallel search. A concurrent state repository shares storage; a private one is hash-distributed.
     size_t num_search_workers = 1;

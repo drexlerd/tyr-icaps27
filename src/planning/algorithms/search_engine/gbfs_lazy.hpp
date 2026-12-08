@@ -161,7 +161,8 @@ public:
             return ExpansionResult::SKIP;
         }
 
-        m_relaxed_plan = m_options->use_preferred_actions ? m_heuristic->get_relaxed_plan() : nullptr;
+        m_relaxed_plan = m_options->use_preferred_actions && !m_options->use_atom_preferred ? m_heuristic->get_relaxed_plan() : nullptr;
+        m_useful_atoms = m_options->use_preferred_actions && m_options->use_atom_preferred ? m_heuristic->get_useful_atoms() : nullptr;
         search_node.status = SearchNodeStatus::CLOSED;
         return ExpansionResult::EXPAND;
     }
@@ -172,6 +173,12 @@ public:
         const auto preferred = m_relaxed_plan && m_relaxed_plan->contains(action);
         return SuccessorMetadata { WorkerStateIndex<Kind> { worker, node.get_state().pack().index() }, node.get_metric(), m_state_h_value, preferred };
     }
+
+    /// Atom-based preferred operators: whether the successor contains a useful atom of the evaluated state (false in it, so the action adds it).
+    /// ponytail: uses this worker's last evaluation, so it is only right with one search worker, which the ICAPS 2027 runs use.
+    template<typename S>
+    [[nodiscard]] bool contains_useful_atom(const S& successor_state) const
+    { return m_useful_atoms && std::ranges::any_of(*m_useful_atoms, [&](const auto atom) { return successor_state.test(atom); }); }
 
     void open_successor(urd::index<State<Kind>> state, ygg::float_t g_value, ygg::float_t h_value, SearchNodeStatus, bool is_preferred)
     { m_openlists[is_preferred ? preferred_list : standard_list].push(QueueEntry { g_value, h_value, state, m_step++ }); }
@@ -221,7 +228,7 @@ public:
                        g_value,
                        routed_successor.metadata.inherited_h_value,
                        successor_search_node.status,
-                       routed_successor.metadata.preferred);
+                       routed_successor.metadata.preferred || contains_useful_atom(successor_state));
         emit_transition(TransitionOutcome::OPENED);
         return AcceptanceResult::QUEUED;
     }
@@ -261,6 +268,7 @@ private:
     ygg::float_t m_start_h_value { 0 };
     ygg::float_t m_state_h_value { 0 };
     const urd::Store<urd::set<formalism::ActionRowView>>* m_relaxed_plan { nullptr };
+    const formalism::AtomViewList<GroundTag, formalism::FluentTag>* m_useful_atoms { nullptr };
     urd::Store<urd::sequence<SearchNode>, urd::stable_refs> m_search_nodes;
     std::array<Queue, 2> m_openlists;
     std::array<size_t, 2> m_weights { 1, 1 };

@@ -66,6 +66,10 @@ public:
     /// not nullptr. Searches decide which actions to prefer from it.
     [[nodiscard]] virtual const urd::Store<urd::set<formalism::ActionRowView>>* get_relaxed_plan() const { return nullptr; }
 
+    /// The fluent atoms of the last evaluation's relaxed plan that are false in the evaluated state, or nullptr if this heuristic does not compute them.
+    /// Atom-based preferred operators prefer the successors that contain one of them.
+    [[nodiscard]] virtual const formalism::AtomViewList<GroundTag, formalism::FluentTag>* get_useful_atoms() const { return nullptr; }
+
     virtual void print_summary([[maybe_unused]] size_t verbosity) const {}
 
     /// Adds the statistics of `worker`, made by make_worker of this heuristic, to the ones print_summary prints.

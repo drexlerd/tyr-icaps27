@@ -59,11 +59,13 @@ struct FFRPGHeuristic<Kind>::Impl :
     {
         Base::set_goal(goal);
         m_relaxed_plan.clear();
+        m_useful_atoms.clear();
     }
 
     ygg::float_t evaluate(const StateView<Kind>& state)
     {
         m_relaxed_plan.clear();
+        m_useful_atoms.clear();
         return Base::evaluate(state);
     }
 
@@ -90,6 +92,8 @@ struct FFRPGHeuristic<Kind>::Impl :
 
     [[nodiscard]] const auto& get_relaxed_plan() const noexcept { return m_relaxed_plan; }
 
+    [[nodiscard]] const auto& get_useful_atoms() const noexcept { return m_useful_atoms; }
+
 private:
     /// One marking per predicate of each mutable kind: the fluent atoms and the derived ones (projections of split rules).
     void initialize_markings()
@@ -113,8 +117,12 @@ private:
             return;
 
         const auto* witness = std::get_if<datalog::WitnessAnnotation<Kind>>(annotation);
-        if (witness)
-            extract_relaxed_plan(*witness);
+        if (!witness)
+            return;
+        // A fluent atom with a witness is achieved by the relaxed plan and false in the state, as Powerlifted's useful atoms.
+        if constexpr (std::same_as<F, formalism::FluentTag>)
+            this->append_planning_cut_frontier_atom(head, m_useful_atoms);
+        extract_relaxed_plan(*witness);
     }
 
     void extract_relaxed_plan(const datalog::WitnessAnnotation<Kind>& witness)
@@ -132,6 +140,7 @@ private:
 
     datalog::MutableFamily<PredicateMarkings> m_predicate_markings;
     urd::Store<urd::set<formalism::ActionRowView>> m_relaxed_plan;
+    formalism::AtomViewList<GroundTag, formalism::FluentTag> m_useful_atoms;
 };
 
 template<TaskKind Kind>
@@ -173,6 +182,10 @@ HeuristicPtr<Kind> FFRPGHeuristic<Kind>::make_worker(ygg::ExecutionContextPtr ex
 template<TaskKind Kind>
 const urd::Store<urd::set<formalism::ActionRowView>>* FFRPGHeuristic<Kind>::get_relaxed_plan() const
 { return &m_impl->get_relaxed_plan(); }
+
+template<TaskKind Kind>
+const formalism::AtomViewList<GroundTag, formalism::FluentTag>* FFRPGHeuristic<Kind>::get_useful_atoms() const
+{ return &m_impl->get_useful_atoms(); }
 
 template<TaskKind Kind>
 void FFRPGHeuristic<Kind>::print_summary(size_t verbosity) const
