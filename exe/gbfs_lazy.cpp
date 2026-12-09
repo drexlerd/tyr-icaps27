@@ -20,6 +20,33 @@
 #include <tyr/planning/algorithms/gbfs_lazy.hpp>
 #include <tyr/planning/algorithms/gbfs_lazy/event_handler.hpp>
 
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
+
+namespace
+{
+/// Prints the peak resident memory (VmHWM) after the evaluation of the initial state and exits, to measure the memory
+/// of the Datalog evaluation without the search.
+template<tyr::TaskKind Kind>
+class InitialEvaluationOnlyEventHandler : public tyr::planning::gbfs_lazy::DefaultEventHandler<Kind>
+{
+public:
+    using tyr::planning::gbfs_lazy::DefaultEventHandler<Kind>::DefaultEventHandler;
+
+    void on_start_search(const tyr::planning::Node<Kind>& node, ygg::float_t h_value) override
+    {
+        tyr::planning::gbfs_lazy::DefaultEventHandler<Kind>::on_start_search(node, h_value);
+        std::ifstream status("/proc/self/status");
+        for (std::string line; std::getline(status, line);)
+            if (line.rfind("VmHWM:", 0) == 0)
+                std::cout << "[Initial] " << line << std::endl;
+        std::_Exit(0);  // Skip the destructors: they would add time but not memory.
+    }
+};
+}
+
 int main(int argc, char** argv)
 try
 {
@@ -33,6 +60,10 @@ try
         .default_value(false)
         .implicit_value(true)
         .help("Prefer successors that contain an atom achieved by the relaxed plan instead of successors of its ground actions.");
+    program.add_argument("--initial-evaluation-only")
+        .default_value(false)
+        .implicit_value(true)
+        .help("Print the peak resident memory after evaluating the initial state and exit.");
 
     return cli::run(
         argc,
@@ -44,7 +75,10 @@ try
             const auto arguments = cli::Arguments(program);
             auto options = planning::gbfs_lazy::Options<Kind>();
             cli::set_common_options(options, arguments, search);
-            options.event_handler = planning::gbfs_lazy::DefaultEventHandler<Kind>::create(arguments.verbosity);
+            if (program.get<bool>("--initial-evaluation-only"))
+                options.event_handler = std::make_shared<InitialEvaluationOnlyEventHandler<Kind>>(arguments.verbosity);
+            else
+                options.event_handler = planning::gbfs_lazy::DefaultEventHandler<Kind>::create(arguments.verbosity);
             if (const auto max_time = program.present<uint64_t>("--max-time"))
                 options.search_budget.max_time = std::chrono::seconds(*max_time);
             options.use_preferred_actions = !program.get<bool>("--disable-preferred-actions");
