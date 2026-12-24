@@ -333,6 +333,27 @@ std::optional<SuccessorHint<Kind>> parent_hint(const StateBuilder<Kind>& state, 
     return SuccessorHint<Kind> { &*repository[index], &urd::record(parent), &state.delta };
 }
 
+/// A state's part that is the key of a stored one while this lives, then what it was built as again.
+template<typename Child>
+class KeyedMeanwhile
+{
+public:
+    template<typename Key>
+    KeyedMeanwhile(Child& part, const Key& key) : m_part(&part), m_built(std::move(part))
+    { part = key; }
+
+    KeyedMeanwhile(const KeyedMeanwhile&) = delete;
+    KeyedMeanwhile& operator=(const KeyedMeanwhile&) = delete;
+    KeyedMeanwhile(KeyedMeanwhile&&) = delete;
+    KeyedMeanwhile& operator=(KeyedMeanwhile&&) = delete;
+
+    ~KeyedMeanwhile() { *m_part = std::move(m_built); }
+
+private:
+    Child* m_part;
+    Child m_built;
+};
+
 /// `step` (a lookup or an insert of `state`) where `state`'s timeline is its parent's (the hint's) key: a successor in a
 /// task that is not `temporal` (no durative actions, no timed initial literals) has its parent's timeline, the empty one,
 /// so nothing of it is written, hashed or looked up. Its builder is given back after the step. Other states as they are.
@@ -342,27 +363,25 @@ auto with_known_timeline(StateBuilder<Kind>& state, const std::optional<Successo
     if (!hint.has_value() || temporal)
         return step();
 
-    using TimelineChild = urd::child<Timeline, StateRepository<Kind>>;
-
-    // Gives `state` its built timeline back when the step returns, however it returns.
-    struct Restore
-    {
-        explicit Restore(TimelineChild& timeline_) : timeline(&timeline_), built(std::move(timeline_)) {}
-
-        Restore(const Restore&) = delete;
-        Restore& operator=(const Restore&) = delete;
-        Restore(Restore&&) = delete;
-        Restore& operator=(Restore&&) = delete;
-
-        ~Restore() { *timeline = std::move(built); }
-
-        TimelineChild* timeline;
-        TimelineChild built;
-    };
-
-    const auto restore = Restore(state.timeline);
-    state.timeline = hint->parent->timeline;
+    const auto timeline = KeyedMeanwhile(state.timeline, hint->parent->timeline);
     return step();
+}
+
+/// `step` (an insert of `state`) where the storage policy stores a state's facts and derived atoms in one row
+/// (JointHashset): the row is stored first, and `state` holds its key as both parts during the step. Other policies store
+/// each part in the step.
+template<TaskKind Kind, typename FactPool, typename Step>
+auto with_joint_row(StateBuilder<Kind>& state, FactPool& pool, Step step)
+{
+    if constexpr (requires { pool.insert_joint(urd::built(state.fact_storage), urd::built(state.atom_storage)); })
+    {
+        const auto row = pool.insert_joint(urd::built(state.fact_storage), urd::built(state.atom_storage));
+        const auto facts = KeyedMeanwhile(state.fact_storage, urd::key<FactStorage<Kind>>(row));
+        const auto atoms = KeyedMeanwhile(state.atom_storage, urd::key<AtomStorage<Kind>>(row));
+        return step();
+    }
+    else
+        return step();
 }
 }
 
@@ -386,10 +405,11 @@ template<TaskKind Kind>
 std::pair<StateView<Kind>, bool> StateRepository<Kind>::insert(StateBuilder<Kind>& state)
 {
     const auto hint = parent_hint(state, *this);
+    const auto insert_parts = [&] { return hint.has_value() ? this->insert(state, builders(), *hint) : this->insert(state, builders()); };
     auto inserted = with_known_timeline(state,
                                         hint,
                                         m_impl->evaluator.storage->temporal,
-                                        [&] { return hint.has_value() ? this->insert(state, builders(), *hint) : this->insert(state, builders()); });
+                                        [&] { return with_joint_row(state, m_impl->evaluator.fact_repository, insert_parts); });
     if (!inserted.second)
         rebuild_found_parts(state, inserted.first, builders());
     state.parent.reset();

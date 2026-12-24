@@ -80,6 +80,7 @@ brokkr_unity_directories(planning_match_tree_types ENABLED ${TYR_UNITY_BUILD} DI
 add_gtest(
     planning_state_types
     "planning/states/ground_state.cpp"
+    "planning/states/joint_hashset.cpp"
     "planning/states/lifted_state.cpp"
     "planning/states/state.cpp"
 )

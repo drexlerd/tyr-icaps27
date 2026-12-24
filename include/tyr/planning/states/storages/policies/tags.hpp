@@ -20,6 +20,12 @@ using TreeVector = Vectors<urd::structural_sharing>;
 /// The vectors whole, in hash tables.
 using Hashset = Vectors<>;
 
+/// Like Hashset, but stores a state's fluent facts and then its derived atoms in one sequence, where Hashset stores two
+/// and shares equal ones among states.
+struct JointHashset
+{
+};
+
 /// Like TreeVector, but stores fluent facts and derived atoms as position-stable bitset trees, inserting successors as deltas to their parent.
 struct TreeBitset
 {

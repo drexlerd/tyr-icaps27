@@ -509,10 +509,14 @@ void expect_pool_lookups(planning::StateRepository<Kind>& repository,
     ASSERT_TRUE(parent.context().shares_storage_with(repository));
     const auto hint = planning::SuccessorHint<Kind> { &*repository[parent.pack().index()], &urd::record(parent), &delta };
     // With the hint first: the unhinted lookup then finds what the hinted insert stored.
-    expect_lookup_as_insert<planning::FactStorage<Kind>>(repository, urd::built(state.fact_storage), hint);
-    expect_lookup_as_insert<planning::FactStorage<Kind>>(repository, urd::built(state.fact_storage));
-    expect_lookup_as_insert<planning::AtomStorage<Kind>>(repository, urd::built(state.atom_storage), hint);
-    expect_lookup_as_insert<planning::AtomStorage<Kind>>(repository, urd::built(state.atom_storage));
+    // JointHashset stores both parts in one row, neither alone (joint_hashset.cpp tests its rows).
+    if constexpr (!std::same_as<planning::StateStoragePolicyTag, planning::JointHashset>)
+    {
+        expect_lookup_as_insert<planning::FactStorage<Kind>>(repository, urd::built(state.fact_storage), hint);
+        expect_lookup_as_insert<planning::FactStorage<Kind>>(repository, urd::built(state.fact_storage));
+        expect_lookup_as_insert<planning::AtomStorage<Kind>>(repository, urd::built(state.atom_storage), hint);
+        expect_lookup_as_insert<planning::AtomStorage<Kind>>(repository, urd::built(state.atom_storage));
+    }
     expect_lookup_as_insert<planning::NumericStorage<Kind>>(repository, urd::built(state.numeric_storage), hint);
     expect_lookup_as_insert<planning::NumericStorage<Kind>>(repository, urd::built(state.numeric_storage));
 }
