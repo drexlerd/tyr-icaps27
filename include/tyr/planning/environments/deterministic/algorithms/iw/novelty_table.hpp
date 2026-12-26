@@ -34,7 +34,7 @@
 namespace tyr::planning::iw
 {
 
-using AtomIndexList = urd::Store<urd::sequence<ygg::uint_t>>;
+using AtomIndexList = urd::Sequence<ygg::uint_t>;
 using TupleIndex = uint64_t;
 
 namespace detail
@@ -46,7 +46,7 @@ struct NoveltyTableStorage
     // Justification: protects all novelty bits while one state is tested and inserted, so concurrent workers cannot both report the same tuple as novel.
     // A lock is required across every arity lane to preserve exact state-level novelty; shard only if profiling justifies a different algorithm.
     mutable std::mutex mutex;
-    std::array<urd::Store<urd::set<TupleIndex>, urd::dense>, Arity + 1> seen_by_arity;  ///< the ranks seen, per tuple size
+    std::array<urd::Set<TupleIndex, urd::dense>, Arity + 1> seen_by_arity;  ///< the ranks seen, per tuple size
 };
 
 }
@@ -262,7 +262,7 @@ public:
         m_added_atoms.clear();
         for (const auto& change : delta.fluents)
             if (change.to != formalism::FDRValue::none())
-                m_added_atoms.push_back(ygg::uint_t(repository[change.variable]->atoms[change.to.value - 1].value));
+                m_added_atoms.push_back(repository[change.variable]->atoms[change.to.value - 1].value);
         if (m_added_atoms.empty())
             return false;
         std::ranges::sort(m_added_atoms);
@@ -312,7 +312,7 @@ private:
         for (const auto fact : state.fluent_facts())
         {
             if (const auto atom = fact.atom())
-                out.push_back(ygg::uint_t(atom->index().value));
+                out.push_back(atom->index().value);
         }
 
         std::ranges::sort(out);

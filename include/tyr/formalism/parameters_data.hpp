@@ -20,20 +20,14 @@ namespace urd
 /// The variables of a scope, by parameter index: those of an action, an axiom or a rule, a conditional effect's after its
 /// action's. The lifted atoms and function terms of a scope share it, and name each parameter by it.
 template<>
-struct data<::tyr::formalism::Parameters>
+struct data<::tyr::formalism::Parameters> : urd::move_only
 {
     urd::key<::tyr::formalism::Parameters> index;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Variable>>, urd::flat> variables;
+    urd::Sequence<urd::index<::tyr::formalism::Variable>, urd::flat> variables;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<urd::index<::tyr::formalism::Variable>>, urd::flat> variables_) : index(), variables(std::move(variables_)) {}
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) noexcept = default;
-    data& operator=(data&& other) noexcept = default;
-    ~data() = default;
+    data(urd::Sequence<urd::index<::tyr::formalism::Variable>, urd::flat> variables_) : index(), variables(std::move(variables_)) {}
 
     using fields = urd::Fields<urd::field<"variables", &data::variables>>;
 

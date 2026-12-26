@@ -22,27 +22,21 @@ namespace urd
 /// the choices of E nested in it (none: nothing more happens). Their variables and conditions extend those of the choice
 /// that holds the outcome.
 template<::tyr::TaskKind T, ::tyr::NatureEnvironment E>
-struct data<::tyr::formalism::Outcome<T, E>>
+struct data<::tyr::formalism::Outcome<T, E>> : urd::move_only
 {
     urd::key<::tyr::formalism::Outcome<T, E>> index;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::ConditionalEffect<T>>>, urd::flat> effects;
-    urd::Store<urd::sequence<::tyr::formalism::Choice<T, E>>, urd::flat> choices;
+    urd::Sequence<urd::index<::tyr::formalism::ConditionalEffect<T>>, urd::flat> effects;
+    urd::Sequence<::tyr::formalism::Choice<T, E>, urd::flat> choices;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<urd::index<::tyr::formalism::ConditionalEffect<T>>>, urd::flat> effects_,
-         urd::Store<urd::sequence<::tyr::formalism::Choice<T, E>>, urd::flat> choices_) :
+    data(urd::Sequence<urd::index<::tyr::formalism::ConditionalEffect<T>>, urd::flat> effects_,
+         urd::Sequence<::tyr::formalism::Choice<T, E>, urd::flat> choices_) :
         index(),
         effects(std::move(effects_)),
         choices(std::move(choices_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) noexcept = default;
-    data& operator=(data&& other) noexcept = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"effects", &data::effects>, urd::field<"choices", &data::choices>>;
 

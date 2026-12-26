@@ -21,12 +21,9 @@ from enum import Enum
 from pathlib import Path
 from queue import PriorityQueue
 
-from pypddl.formalism import ParserOptions
-
 from pytyr.formalism import Parser
 from pytyr.planning import SearchStatus
 from pytyr.planning.lifted import (
-    ActionTransitionBuilderView,
     AxiomEvaluator,
     ConjunctiveGoalStrategy,
     FFRPGHeuristic,
@@ -63,20 +60,11 @@ def kept(node: AnyNode) -> NodeBuilder:
     """The node `node` kept by its state's index: its g-value and accumulators with it."""
     accumulators = node.accumulators()
     return NodeBuilder(
-        state=node.state().unpack().pack().index(),
+        state=node.state().index(),
         metric=node.metric(),
         total_cost=accumulators.total_cost,
         total_time=accumulators.total_time,
     )
-
-
-def action_of(successor: SuccessorBuilderView) -> ActionTransitionBuilderView:
-    """The action transition `successor` is by: a classical search expands actions only, any other is an error."""
-    transition = successor.label().variant()
-    if not isinstance(transition, ActionTransitionBuilderView):
-        msg = f"gbfs_lazy expands actions only, not {type(transition).__name__}"
-        raise TypeError(msg)
-    return transition
 
 
 def labeled_successor_nodes(environment: Environment, node: AnyNode) -> list[SuccessorBuilderView]:
@@ -104,7 +92,7 @@ def backtrack_plan(
 ) -> PlanBuilderView:
     """Backtracks from the goal search node to compute the labeled state trajectory."""
     state_repository = environment.state_repository()
-    cur_state_index = goal_node.state().unpack().pack().index()
+    cur_state_index = goal_node.state().index()
     backward_state_trajectory: list[StateIndex] = []
 
     while cur_state_index is not None:
@@ -128,7 +116,7 @@ def backtrack_plan(
         for successor in labeled_successor_nodes(environment, current_node):
             succ_node = successor.node()
             succ_state = succ_node.state().unpack()
-            succ_state_index = succ_state.pack().index()
+            succ_state_index = succ_state.index()
 
             if succ_state_index == forward_state_trajectory[i + 1]:
                 successors.append(successor)
@@ -162,7 +150,7 @@ def find_solution(task: Task, environment: Environment, heuristic: Heuristic) ->
 
     initial_h_value = heuristic.evaluate(initial_state)
     initial_g_value = root.metric()
-    initial_state_index = initial_state.pack().index()
+    initial_state_index = initial_state.index()
 
     search_nodes: dict[StateIndex, SearchNode] = {}
     search_nodes[initial_state_index] = SearchNode(initial_g_value, None, SearchNodeStatus.NEW)
@@ -179,7 +167,7 @@ def find_solution(task: Task, environment: Environment, heuristic: Heuristic) ->
         _, _, _, packed = queue.get()
         current_node = packed.view(state_repository)
         state = current_node.state().unpack()
-        state_index = state.pack().index()
+        state_index = state.index()
         search_node = search_nodes[state_index]
 
         state_h_value = heuristic.evaluate(state)
@@ -195,7 +183,7 @@ def find_solution(task: Task, environment: Environment, heuristic: Heuristic) ->
             succ_node = successor.node()
             succ_state = succ_node.state().unpack()
             succ_g_value = succ_node.metric()
-            succ_state_index = succ_state.pack().index()
+            succ_state_index = succ_state.index()
 
             if succ_state_index not in search_nodes:
                 search_nodes[succ_state_index] = SearchNode(succ_g_value, state_index, SearchNodeStatus.NEW)
@@ -207,7 +195,7 @@ def find_solution(task: Task, environment: Environment, heuristic: Heuristic) ->
 
             succ_search_node.parent = state_index
 
-            if relaxed_plan is not None and action_of(successor).binding() in relaxed_plan:
+            if relaxed_plan is not None and successor.label().binding() in relaxed_plan:
                 pass  # the action is applicable and in the relaxed plan: a preferred successor
 
             if goal_strategy.is_dynamic_goal_satisfied(initial_state, succ_state):
@@ -249,9 +237,8 @@ def main() -> None:
     domain_filepath: Path = args.domain_filepath
     problem_filepath: Path = args.problem_filepath
 
-    parser_options = ParserOptions()
-    parser = Parser(str(domain_filepath), parser_options)
-    lifted_task = Task(parser.parse_task(str(problem_filepath), parser_options))
+    parser = Parser(domain_filepath)
+    lifted_task = Task(parser.parse_task(problem_filepath))
     heuristic = FFRPGHeuristic(lifted_task)
     axiom_evaluator = AxiomEvaluator(lifted_task)
     state_repository = StateRepository(lifted_task)
@@ -265,7 +252,7 @@ def main() -> None:
     plan = search_result.plan
 
     if plan is not None:
-        print(f"Found plan with length {plan.length()} and cost {plan.cost()}")
+        print(f"Found plan with length {len(plan)} and cost {plan.cost()}")
         print(plan)
     else:
         print("No solution was found.")

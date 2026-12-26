@@ -21,16 +21,16 @@ namespace urd
 {
 
 template<>
-struct data<::tyr::formalism::ConditionalEffect<::tyr::LiftedTag>>
+struct data<::tyr::formalism::ConditionalEffect<::tyr::LiftedTag>> : urd::move_only
 {
     urd::key<::tyr::formalism::ConditionalEffect<::tyr::LiftedTag>> index;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Variable>>, urd::flat> variables;
+    urd::Sequence<urd::index<::tyr::formalism::Variable>, urd::flat> variables;
     urd::index<::tyr::formalism::ConjunctiveCondition<::tyr::LiftedTag>> condition;
     urd::index<::tyr::formalism::ConjunctiveEffect<::tyr::LiftedTag>> effect;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<urd::index<::tyr::formalism::Variable>>, urd::flat> variables_,
+    data(urd::Sequence<urd::index<::tyr::formalism::Variable>, urd::flat> variables_,
          urd::index<::tyr::formalism::ConjunctiveCondition<::tyr::LiftedTag>> condition_,
          urd::index<::tyr::formalism::ConjunctiveEffect<::tyr::LiftedTag>> effect_) :
         index(),
@@ -39,12 +39,6 @@ struct data<::tyr::formalism::ConditionalEffect<::tyr::LiftedTag>>
         effect(effect_)
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"variables", &data::variables>, urd::field<"condition", &data::condition>, urd::field<"effect", &data::effect>>;
 

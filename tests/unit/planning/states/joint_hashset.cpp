@@ -35,7 +35,7 @@ TEST(TyrPlanningJointHashsetTest, LiftedRowsAreFoundByTheirFluentPart)
     const auto none = Row {};
     const auto a = Row { 1, 4, 7 | derived_mark };
     const auto b = Row { 1, 4 | derived_mark, 7 | derived_mark };  // as long as a, split elsewhere
-    const auto c = Row { 1, 4, 9 };                               // as long as a, no derived part
+    const auto c = Row { 1, 4, 9 };                                // as long as a, no derived part
     const auto d = Row { 1, 4, 7 };
     const auto [at_a, new_a] = set.insert(JointRow(a, 2));
     const auto [at_b, new_b] = set.insert(JointRow(b, 1));

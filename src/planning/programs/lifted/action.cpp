@@ -3,6 +3,7 @@
 
 #include "tyr/planning/programs/lifted/action.hpp"
 
+#include "../../../formalism/append_condition.hpp"
 #include "../common.hpp"
 #include "../layered_program.hpp"
 #include "map_action.hpp"
@@ -62,21 +63,6 @@ namespace tyr::planning
 namespace
 {
 
-/// Appends the literals and numeric constraints of the planning condition `condition` to a rule's body `conj_cond`: the
-/// task's records.
-void append_condition(formalism::ConjunctiveConditionView<LiftedTag> condition,
-                      urd::builder<formalism::ConjunctiveCondition<LiftedTag>, formalism::Repository>& conj_cond,
-                      formalism::Builder& builder)
-{
-    for (const auto literal : condition.template literals<formalism::StaticTag>())
-        urd::append(urd::builder_of(conj_cond.static_literals, builder).elements, urd::record(literal));
-    for (const auto literal : condition.template literals<formalism::FluentTag>())
-        urd::append(urd::builder_of(conj_cond.fluent_literals, builder).elements, urd::record(literal));
-    for (const auto literal : condition.template literals<formalism::DerivedTag>())
-        urd::append(urd::builder_of(conj_cond.derived_literals, builder).elements, urd::record(literal));
-    urd::extend(urd::builder_of(conj_cond.numeric_constraints, builder).elements, condition.numeric_constraints());
-}
-
 /// The body of the rule of the instantaneous action `action`: its precondition `start`.
 template<formalism::InstantaneousActionRecordView V>
 formalism::ConjunctiveConditionView<LiftedTag>
@@ -92,20 +78,20 @@ applicability_body(V action, formalism::ConjunctiveConditionView<LiftedTag> star
 {
     auto body = formalism::checkout<formalism::ConjunctiveCondition<LiftedTag>>(builder);
     urd::extend(body->variables, start.variables());
-    append_condition(start, *body, builder);
+    formalism::append_condition(*body, start, builder);
     for (const auto later : { action.over_all(), action.end().condition() })
-        for (const auto literal : later.template literals<formalism::StaticTag>())
-            urd::append(urd::builder_of(body->static_literals, builder).elements, urd::record(literal));
-    auto touched = urd::Store<urd::set<urd::index<formalism::Predicate<formalism::FluentTag>>>> {};
+        for (const auto literal : later.literals(formalism::StaticTag {}))
+            formalism::append_literal(*body, urd::record(literal), builder);
+    auto touched = urd::Set<urd::index<formalism::Predicate<formalism::FluentTag>>> {};
     formalism::for_each_effect(action.start(),
                                [&](formalism::ConditionalEffectView<LiftedTag> effect, formalism::OutcomePath /*path*/)
                                {
                                    for (const auto literal : effect.effect().literals())
                                        touched.insert(literal.atom().predicate().index());
                                });
-    for (const auto literal : action.over_all().template literals<formalism::FluentTag>())
+    for (const auto literal : action.over_all().literals(formalism::FluentTag {}))
         if (!touched.contains(literal.atom().predicate().index()))
-            urd::append(urd::builder_of(body->fluent_literals, builder).elements, urd::record(literal));
+            formalism::append_literal(*body, urd::record(literal), builder);
     return repository.insert(*body, builder).first;
 }
 
@@ -166,7 +152,7 @@ auto create_action_program(formalism::TaskView<LiftedTag> task, MappingActions& 
 
         // A rule per conditional effect with variables or a condition, those of every outcome of the action's choices too,
         // and per timed effect, each once: its atoms are the bindings for which the effect fires.
-        auto rules = urd::Store<urd::map<formalism::ConditionalEffectView<LiftedTag>, formalism::RuleView<LiftedTag>>> {};
+        auto rules = urd::Map<formalism::ConditionalEffectView<LiftedTag>, formalism::RuleView<LiftedTag>> {};
         const auto rule_of = [&](formalism::ConditionalEffectView<LiftedTag> cond_eff) -> formalism::RuleView<LiftedTag>
         {
             if (const auto it = rules.find(cond_eff); it != rules.end())
@@ -180,8 +166,8 @@ auto create_action_program(formalism::TaskView<LiftedTag> task, MappingActions& 
             urd::extend(effect_condition.variables, formalism::variables_of(action));
             urd::extend(effect_condition.variables, cond_eff.variables());
             effect_rule->variables = effect_condition.variables;
-            append_condition(formalism::condition_of(action), effect_condition, builder);
-            append_condition(condition, effect_condition, builder);
+            formalism::append_condition(effect_condition, formalism::condition_of(action), builder);
+            formalism::append_condition(effect_condition, condition, builder);
 
             const auto new_effect_rule = repository.insert(*effect_rule, builder).first;
             urd::append(program->rules, new_effect_rule);
@@ -202,7 +188,7 @@ auto create_action_datalog_program(const formalism::PlanningTask<LiftedTag>& pla
                                    ApplicableActionProgram::SchemaPrograms& schema_programs,
                                    std::optional<ApplicableActionProgram::SchemaProgram>& applicability_program)
 {
-    const auto task = planning_task.task();
+    const formalism::TaskView<LiftedTag> task = planning_task.view();
     auto source_repository = ygg::formalism::layer_over(planning_task.repository());
     const auto source_program = create_action_program(task, actions, *source_repository);
 
@@ -214,7 +200,7 @@ auto create_action_datalog_program(const formalism::PlanningTask<LiftedTag>& pla
     // The actions in the order of their rules in the transformed program, which the readout iterates in, their effect rules
     // those of the transformed program.
     auto remap = [&](formalism::RuleView<LiftedTag>& rule) { rule = repository->view(rules.at(rule.index())); };
-    auto action_of = urd::Store<urd::map<formalism::RuleView<LiftedTag>, formalism::ActionVariantView<LiftedTag>>> {};
+    auto action_of = urd::Map<formalism::RuleView<LiftedTag>, formalism::ActionVariantView<LiftedTag>> {};
     for (const auto& [action, mapped] : actions)
         action_of.emplace(repository->view(rules.at(mapped.rule.index())), action);
     auto ordered = MappingActions {};
@@ -267,21 +253,21 @@ ApplicableActionProgram::SchemaProgram::SchemaProgram(formalism::ProgramView<Lif
         return std::ranges::any_of(
             rules,
             [&](auto rule)
-            { return std::ranges::any_of(rule.body().template literals<F>(), [&](const auto& literal) { return literal.atom().predicate() == predicate; }); });
+            { return std::ranges::any_of(rule.body().literals(F {}), [&](const auto& literal) { return literal.atom().predicate() == predicate; }); });
     };
     // The program lists the task's fluent and derived predicates (and its own derived ones, which no state holds).
-    for (const auto predicate : program.predicates<formalism::FluentTag>())
+    for (const auto predicate : program.predicates(formalism::FluentTag {}))
         if (reads_predicate(predicate))
             inputs.fluent_predicates.insert(predicate);
-    for (const auto predicate : program.predicates<formalism::DerivedTag>())
+    for (const auto predicate : program.predicates(formalism::DerivedTag {}))
         if (reads_predicate(predicate))
             inputs.derived_predicates.insert(predicate);
 
     for (const auto rule : rules)
     {
-        auto function_reads = urd::Store<urd::set<formalism::FunctionTermView<LiftedTag, formalism::FluentTag>>> {};
+        auto function_reads = urd::Set<formalism::FunctionTermView<LiftedTag, formalism::FluentTag>> {};
         formalism::collect_reads(rule.body(), function_reads);
-        for (const auto function : program.functions<formalism::FluentTag>())
+        for (const auto function : program.functions(formalism::FluentTag {}))
             if (std::ranges::any_of(function_reads, [&](auto term) { return term.function() == function; }))
                 inputs.fluent_functions.insert(function);
     }

@@ -74,7 +74,7 @@ struct Term
 
 /// Per element its terms, in position order; or per filing key its element numbers: rows stored compressed.
 template<typename T>
-using Rows = urd::Store<urd::sequence<urd::Store<urd::sequence<T>, urd::frozen>>>;
+using Rows = urd::Sequence<urd::Sequence<T, urd::frozen>>;
 
 template<formalism::FactKind T>
 struct LiteralHead
@@ -89,7 +89,7 @@ struct LiteralHead
 template<formalism::FactKind T>
 struct Literals
 {
-    urd::Store<urd::sequence<LiteralHead<T>>> heads;
+    urd::Sequence<LiteralHead<T>> heads;
     Rows<Term> terms;
     Rows<ygg::uint_t> by_parameter;
     Rows<ygg::uint_t> by_pair;
@@ -99,15 +99,15 @@ struct Literals
 template<typename F>
 using LiteralsOf = Literals<F>;
 
-/// A condition's literals of each mutable fact kind (MutableTags), each reached by get<F>().
+/// A condition's literals of each mutable fact kind (MutableTags), each reached by get(F {}).
 using MutableLiterals = MutableFamily<LiteralsOf>;
 
 /// A numeric constraint's function terms of fact kind T: its terms and function, by the function term.
 template<formalism::FactKind T>
 struct FunctionTerms
 {
-    urd::Store<urd::map<urd::index<formalism::FunctionTerm<LiftedTag, T>>, ygg::uint_t>> number;
-    urd::Store<urd::sequence<urd::index<formalism::Function<T>>>> functions;
+    urd::Map<urd::index<formalism::FunctionTerm<LiftedTag, T>>, ygg::uint_t> number;
+    urd::Sequence<urd::index<formalism::Function<T>>> functions;
     Rows<Term> terms;
 };
 
@@ -186,6 +186,21 @@ public:
     [[nodiscard]] const details::MutableLiterals& hyperedge_literals() const noexcept;
 
 private:
+    [[nodiscard]] details::Vertex vertex_of(ygg::uint_t p, urd::data<vefr::kckp::Vertex> v) const;
+
+    /// Adds the vertices that became consistent to both graphs.
+    void update_vertices(const AssignmentSets& assignment_sets, vefr::kckp::DeltaGraph& delta_graph, vefr::kckp::FullGraph& full_graph) const;
+
+    /// One per AdjacencyKind: marks the vertices of parts pi and pj with a new edge between the parts in the delta graph.
+    static void update_implicit_edges(ygg::uint_t pi, ygg::uint_t pj, vefr::kckp::DeltaGraph& delta_graph, const vefr::kckp::FullGraph& full_graph);
+    void update_static_edges(ygg::uint_t pi, ygg::uint_t pj, vefr::kckp::DeltaGraph& delta_graph, const vefr::kckp::FullGraph& full_graph) const;
+    /// Also adds the edges that became consistent to both graphs.
+    void update_runtime_edges(ygg::uint_t pi,
+                              ygg::uint_t pj,
+                              const AssignmentSets& assignment_sets,
+                              vefr::kckp::DeltaGraph& delta_graph,
+                              vefr::kckp::FullGraph& full_graph) const;
+
     formalism::RuleBodyView<LiftedTag> m_unary_overapproximation_condition;
     formalism::RuleBodyView<LiftedTag> m_binary_overapproximation_condition;
 
@@ -199,8 +214,8 @@ private:
     details::MutableLiterals m_binary_overapproximation_literals;
     details::MutableLiterals m_hyperedge_literals;
 
-    urd::Store<urd::sequence<details::ConstraintTerms>> m_unary_overapproximation_constraints;
-    urd::Store<urd::sequence<details::ConstraintTerms>> m_binary_overapproximation_constraints;
+    urd::Sequence<details::ConstraintTerms> m_unary_overapproximation_constraints;
+    urd::Sequence<details::ConstraintTerms> m_binary_overapproximation_constraints;
 };
 
 extern std::pair<formalism::RuleBodyView<GroundTag>, bool>

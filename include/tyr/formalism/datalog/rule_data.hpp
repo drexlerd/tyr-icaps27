@@ -21,21 +21,21 @@
 namespace urd
 {
 template<>
-struct data<::tyr::formalism::Rule<::tyr::LiftedTag>>
+struct data<::tyr::formalism::Rule<::tyr::LiftedTag>> : urd::move_only
 {
     urd::key<::tyr::formalism::Rule<::tyr::LiftedTag>> index;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Variable>>, urd::flat> variables;
+    urd::Sequence<urd::index<::tyr::formalism::Variable>, urd::flat> variables;
     urd::index<::tyr::formalism::ConjunctiveCondition<::tyr::LiftedTag>> body;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>>, urd::flat> fluent_heads;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::DerivedTag>>>, urd::flat> derived_heads;
+    urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>, urd::flat> fluent_heads;
+    urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::DerivedTag>>, urd::flat> derived_heads;
     urd::index<::tyr::formalism::RuleCost<::tyr::LiftedTag>> cost;  ///< The edge cost of deriving a head.
 
     data() = default;
 
-    data(urd::Store<urd::sequence<urd::index<::tyr::formalism::Variable>>, urd::flat> variables_,
+    data(urd::Sequence<urd::index<::tyr::formalism::Variable>, urd::flat> variables_,
          urd::index<::tyr::formalism::ConjunctiveCondition<::tyr::LiftedTag>> body_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>>, urd::flat> fluent_heads_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::DerivedTag>>>, urd::flat> derived_heads_,
+         urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>, urd::flat> fluent_heads_,
+         urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::DerivedTag>>, urd::flat> derived_heads_,
          urd::index<::tyr::formalism::RuleCost<::tyr::LiftedTag>> cost_) :
         index(),
         variables(std::move(variables_)),
@@ -45,12 +45,6 @@ struct data<::tyr::formalism::Rule<::tyr::LiftedTag>>
         cost(cost_)
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"variables", &data::variables>,
                                urd::field<"body", &data::body>,
@@ -62,19 +56,19 @@ struct data<::tyr::formalism::Rule<::tyr::LiftedTag>>
 };
 
 template<>
-struct data<::tyr::formalism::Rule<::tyr::GroundTag>>
+struct data<::tyr::formalism::Rule<::tyr::GroundTag>> : urd::move_only
 {
     urd::key<::tyr::formalism::Rule<::tyr::GroundTag>> index;
     urd::index<::tyr::formalism::RuleBody<::tyr::GroundTag>> body;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::FluentTag>>>, urd::flat> fluent_heads;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::DerivedTag>>>, urd::flat> derived_heads;
+    urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::FluentTag>>, urd::flat> fluent_heads;
+    urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::DerivedTag>>, urd::flat> derived_heads;
     urd::index<::tyr::formalism::RuleCost<::tyr::GroundTag>> cost;  ///< The edge cost of deriving a head.
 
     data() = default;
 
     data(urd::index<::tyr::formalism::RuleBody<::tyr::GroundTag>> body_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::FluentTag>>>, urd::flat> fluent_heads_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::DerivedTag>>>, urd::flat> derived_heads_,
+         urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::FluentTag>>, urd::flat> fluent_heads_,
+         urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::GroundTag, ::tyr::formalism::DerivedTag>>, urd::flat> derived_heads_,
          urd::index<::tyr::formalism::RuleCost<::tyr::GroundTag>> cost_) :
         index(),
         body(body_),
@@ -83,12 +77,6 @@ struct data<::tyr::formalism::Rule<::tyr::GroundTag>>
         cost(cost_)
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"body", &data::body>,
                                urd::field<"fluent_heads", &data::fluent_heads, urd::sorted, urd::unique>,

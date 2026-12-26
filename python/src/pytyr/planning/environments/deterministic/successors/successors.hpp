@@ -29,6 +29,7 @@
 #include <tyr/planning/states/state_repository.hpp>
 #include <tyr/planning/successors/successor_generator.hpp>
 #include <tyr/planning/successors/transition_view.hpp>
+#include <urd/elements/view.hpp>
 #include <urd/python/bindings.hpp>
 #include <urd/python/owner.hpp>
 #include <urd/repr/sequences/sequence.hpp>
@@ -66,6 +67,7 @@ void bind_deterministic_environment(nb::module_& m)
              "state_repository"_a,
              "axiom_evaluator"_a,
              "Raises ValueError unless the task fits the deterministic environment (no oneof and no probabilistic effects).")
+        .def(nb::init<const TaskPtr<Kind>&>(), "task"_a, "Over services of its own, made for the task.")
         .def("successor_generator", &E::successor_generator)
         .def("state_repository", &E::state_repository)
         .def("axiom_evaluator", &E::axiom_evaluator)
@@ -83,7 +85,7 @@ void bind_deterministic_environment(nb::module_& m)
                const nb::typed<nb::callable, std::optional<bool>(S&)>& visit,
                std::optional<formalism::ActionVariantView<LiftedTag>> action,
                const std::optional<nb::typed<nb::callable, bool(ActionBindingView<Kind>)>>& accept,
-               const std::optional<nb::typed<nb::callable, urd::Store<urd::sequence<std::size_t>>(urd::Store<urd::sequence<TransitionLabel<Kind>>>)>>& arrange,
+               const std::optional<nb::typed<nb::callable, urd::Sequence<std::size_t>(urd::Sequence<TransitionLabel<Kind>>)>>& arrange,
                const std::optional<nb::typed<nb::callable, bool()>>& stop)
             {
                 return self.for_each_successor(
@@ -120,11 +122,11 @@ void bind_deterministic_environment(nb::module_& m)
             "The successor of one known transition (a plan replayed, a chosen action applied), or None where it cannot happen.")
         .def(
             "replay_transitions",
-            [](E& self, const NodeForm<Kind>& node, const urd::Store<urd::sequence<TransitionVariantChildView<Kind>>>& transitions)
+            [](E& self, const NodeForm<Kind>& node, const urd::Sequence<TransitionVariantChildView<Kind>>& transitions)
             {
                 auto plan =
                     replay_transitions(self, NodeBuilderView<Kind>(urd::unpacked(node)), std::span<const TransitionVariantChildView<Kind>>(transitions));
-                return OwnedPlanBuilderView<DeterministicTag, Kind>(std::move(plan), self.state_repository().get());
+                return urd::resolve(std::move(plan), *self.state_repository());
             },
             "node"_a,
             "transitions"_a,

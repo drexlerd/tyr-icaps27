@@ -30,7 +30,7 @@ namespace tyr::planning
 /// The nodes from the start to `final_node`, kept by their states' keys (keyed_node): each search node's state and g
 /// value, followed through its parents.
 template<TaskKind Kind, SearchNodeConcept<urd::index<State<Kind>>> SearchNode>
-NodeList<Kind> extract_node_trajectory(const urd::Store<urd::sequence<SearchNode>, urd::stable_refs>& search_nodes,
+NodeList<Kind> extract_node_trajectory(const urd::Sequence<SearchNode, urd::stable_refs>& search_nodes,
                                        const SearchNode& final_search_node,
                                        const NodeBuilder<Kind>& final_node)
 {
@@ -42,7 +42,7 @@ NodeList<Kind> extract_node_trajectory(const urd::Store<urd::sequence<SearchNode
     {
         const auto parent_state_index = cur_search_node->parent_state;
 
-        cur_search_node = &search_nodes.at(ygg::uint_t(cur_search_node->parent_state.value));
+        cur_search_node = &search_nodes.at(cur_search_node->parent_state.value);
 
         trajectory.push_back(keyed_node<Kind>(parent_state_index, cur_search_node->g_value, cur_search_node->accumulators));
     }
@@ -108,7 +108,7 @@ template<TaskKind Kind, SearchNodeConcept<urd::index<State<Kind>>> SearchNode>
 inline PlanBuilder<DeterministicTag, Kind> extract_total_ordered_plan(Environment<DeterministicTag, Kind>& environment,
                                                                       const SearchNode& final_search_node,
                                                                       const NodeBuilder<Kind>& final_node,
-                                                                      const urd::Store<urd::sequence<SearchNode>, urd::stable_refs>& search_nodes,
+                                                                      const urd::Sequence<SearchNode, urd::stable_refs>& search_nodes,
                                                                       CostMode action_cost_mode = CostMode::GENERAL)
 {
     const auto node_trajectory = extract_node_trajectory<Kind>(search_nodes, final_search_node, final_node);
@@ -122,7 +122,7 @@ struct PlanReconstructionPolicy<SequentialSearch>
     static PlanBuilder<DeterministicTag, Kind> extract_total_ordered_plan(Environment<DeterministicTag, Kind>& environment,
                                                                           const SearchNode& final_search_node,
                                                                           const NodeBuilder<Kind>& final_node,
-                                                                          const urd::Store<urd::sequence<SearchNode>, urd::stable_refs>& search_nodes,
+                                                                          const urd::Sequence<SearchNode, urd::stable_refs>& search_nodes,
                                                                           CostMode action_cost_mode = CostMode::GENERAL)
     { return planning::extract_total_ordered_plan(environment, final_search_node, final_node, search_nodes, action_cost_mode); }
 };

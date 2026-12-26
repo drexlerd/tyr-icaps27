@@ -37,6 +37,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <semaphore>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -47,6 +48,7 @@
 #include <urd/store.hpp>
 #include <utility>
 #include <vector>
+#include <yggdrasil/execution/interrupt.hpp>
 
 namespace tyr::planning::detail
 {
@@ -76,8 +78,8 @@ public:
         std::mutex mutex;
         std::condition_variable condition;
         /// The deliveries other workers made to it (under `mutex`), and those it is accepting (its own).
-        urd::Store<urd::sequence<PendingDelivery>> pending;
-        urd::Store<urd::sequence<PendingDelivery>> received;
+        urd::Sequence<PendingDelivery> pending;
+        urd::Sequence<PendingDelivery> received;
         /// The deliveries other processes made to it, encoded (under `mutex`), those it is accepting, and its encoding
         /// scratch (its own).
         Bytes remote;
@@ -142,7 +144,7 @@ public:
 
     /// The worker's index among the workers of all processes.
     [[nodiscard]] urd::index<Worker> global_worker(urd::index<Worker> worker) const noexcept
-    { return urd::index<Worker>(static_cast<ygg::uint_t>((m_distribution ? m_distribution->first_worker() : 0) + static_cast<ygg::uint_t>(worker.value))); }
+    { return urd::index<Worker>(static_cast<ygg::uint_t>((m_distribution ? m_distribution->first_worker() : 0) + worker.value)); }
 
     void initialize_best_h(ygg::float_t value) noexcept { m_best_h_value.store(value, std::memory_order_relaxed); }
 
@@ -174,14 +176,15 @@ public:
     template<typename Engine>
     void invoke(Engine& engine)
     {
+        auto finished = std::counting_semaphore<> { 0 };
         try
         {
-            auto threads = urd::Store<urd::sequence<std::jthread>> {};
+            auto threads = urd::Sequence<std::jthread> {};
             threads.reserve(engine.num_workers());
             for (size_t i = 0; i < engine.num_workers(); ++i)
             {
                 threads.emplace_back(
-                    [this, &engine, i]
+                    [this, &engine, &finished, i]
                     {
                         try
                         {
@@ -191,8 +194,12 @@ public:
                         {
                             record_exception(engine, std::current_exception());
                         }
+                        finished.release();
                     });
             }
+            for (size_t i = 0; i < engine.num_workers(); ++i)
+                while (!finished.try_acquire_for(ygg::interrupt_interval))
+                    interrupt_workers(engine);
         }
         catch (...)
         {
@@ -201,6 +208,20 @@ public:
         while (distributed() && !m_distribution->finished())
             if (!poll(engine))
                 std::this_thread::yield();
+    }
+
+    /// Stops the workers if the program interrupts the search: their threads end before the exception is thrown.
+    template<typename Engine>
+    void interrupt_workers(Engine& engine)
+    {
+        try
+        {
+            ygg::check_interrupt();
+        }
+        catch (...)
+        {
+            record_exception(engine, std::current_exception());
+        }
     }
 
     template<typename Engine, typename WorkerData>
@@ -290,8 +311,7 @@ public:
         auto& prepared = *target_prepared;
         if (prepared.remote_rank)
             return deliver_remote(engine, sender, source, action, prepared, g_value, accumulators, metadata);
-        const auto& repository =
-            uses_owner_repositories ? *sender.registration_repositories[static_cast<ygg::uint_t>(prepared.owner.value)] : *sender.state_repository;
+        const auto& repository = uses_owner_repositories ? *sender.registration_repositories[prepared.owner.value] : *sender.state_repository;
         const auto is_goal =
             sender.goal_strategy->is_dynamic_goal_satisfied(engine.start_node().state().unpack(), urd::resolve(prepared.node, repository).state().unpack());
         sender.statistics.increment_num_generated_candidates(prepared.owner != sender.index);
@@ -416,7 +436,7 @@ public:
 
     /// The plan of a distributed search, in every process.
     template<typename Engine>
-    std::pair<OwnedPlanBuilderView<DeterministicTag, Kind>, OwnedNodeBuilderView<Kind>> reconstruct_solution(Engine& engine, WorkerStateIndex<Kind> goal)
+    OwnedPlanBuilderView<DeterministicTag, Kind> reconstruct_solution(Engine& engine, WorkerStateIndex<Kind> goal)
     {
         const auto trajectory = m_distribution->collect_trajectory(engine, goal);
         auto& caller_repository = engine.m_workers.caller_state_repository();
@@ -424,9 +444,7 @@ public:
                                                                                          std::span<const TrajectoryNode<Kind>>(trajectory),
                                                                                          caller_repository,
                                                                                          engine.m_options->cost_mode);
-        auto owned = OwnedPlanBuilderView<DeterministicTag, Kind>(std::move(plan), &caller_repository);
-        auto goal_node = OwnedNodeBuilderView<Kind>(keyed_node<Kind>(owned.goal_node()), &caller_repository);
-        return { std::move(owned), std::move(goal_node) };
+        return urd::resolve(std::move(plan), caller_repository);
     }
 
     // For the layer coordination and the communication between processes (Distribution).

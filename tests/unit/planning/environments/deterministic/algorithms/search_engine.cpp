@@ -70,6 +70,7 @@
 #include <urd/store.hpp>
 #include <utility>
 #include <vector>
+#include <yggdrasil/execution/interrupt.hpp>
 #include <yggdrasil/formalism/row_view.hpp>
 
 namespace tyr::tests
@@ -202,8 +203,8 @@ bool is_at_location(const V& state, const formalism::Repository& repository, std
                                [&](const auto fact_data)
                                {
                                    const auto atom = urd::resolve(urd::data<formalism::FDRFact<formalism::FluentTag>>(fact_data), repository).atom();
-                                   return atom && atom->predicate().name().str() == "at" && atom->row().template resolve<tyr::formalism::Object>().size() == 2
-                                          && atom->row().template resolve<tyr::formalism::Object>().back().name().str() == location;
+                                   return atom && atom->predicate().name().str() == "at" && atom->objects().size() == 2
+                                          && atom->objects().back().name().str() == location;
                                });
 }
 
@@ -235,11 +236,11 @@ template<TaskKind Kind>
 class RecordingAStarLayerEventHandler final : public tyr::planning::astar_eager::EventHandler<Kind>
 {
 public:
-    urd::Store<urd::sequence<std::pair<ygg::float_t, tyr::planning::Statistics>>> snapshots;
+    urd::Sequence<std::pair<ygg::float_t, tyr::planning::Statistics>> snapshots;
     std::optional<tyr::planning::SearchStatus> end_status;
     std::optional<ygg::float_t> solved_metric;
-    urd::Store<urd::sequence<ygg::float_t>> times;
-    urd::Store<urd::sequence<ygg::float_t>> durations;
+    urd::Sequence<ygg::float_t> times;
+    urd::Sequence<ygg::float_t> durations;
 
     void on_start_search(const tyr::planning::NodeBuilderView<Kind>&, ygg::float_t) override {}
 
@@ -360,6 +361,23 @@ public:
     bool is_static_goal_satisfied(const tyr::planning::Task<Kind>&) override { return true; }
 
     bool is_dynamic_goal_satisfied(const tyr::planning::StateBuilderView<Kind>&, const tyr::planning::StateBuilderView<Kind>&) override { return true; }
+};
+
+/// No goal, and longer to tell than the time between two checks for an interrupt.
+template<TaskKind Kind>
+class SlowNeverGoalStrategy final : public tyr::planning::GoalStrategy<Kind>
+{
+public:
+    [[nodiscard]] tyr::planning::GoalStrategyPtr<Kind> make_worker(urd::index<tyr::planning::Worker>) const override
+    { return std::make_shared<SlowNeverGoalStrategy>(); }
+
+    bool is_static_goal_satisfied(const tyr::planning::Task<Kind>&) override { return true; }
+
+    bool is_dynamic_goal_satisfied(const tyr::planning::StateBuilderView<Kind>&, const tyr::planning::StateBuilderView<Kind>&) override
+    {
+        std::this_thread::sleep_for(ygg::interrupt_interval + std::chrono::milliseconds(50));
+        return false;
+    }
 };
 
 template<TaskKind Kind>
@@ -484,7 +502,7 @@ void expect_astar_goal_precedes_heuristic(const tyr::planning::TaskPtr<Kind>& ta
             const auto result = tyr::planning::astar_eager::find_solution(*context.environment, heuristic, options);
             ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
             ASSERT_TRUE(result.plan);
-            EXPECT_EQ(result.plan->length(), 1);
+            EXPECT_EQ(result.plan->size(), 1);
         });
 }
 
@@ -501,12 +519,12 @@ void expect_sequential_astar_root_layer_statistics(const tyr::planning::TaskPtr<
 
     ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
     ASSERT_TRUE(result.plan);
-    EXPECT_EQ(result.plan.value().length(), 3);
+    EXPECT_EQ(result.plan.value().size(), 3);
     ASSERT_EQ(event_handler->snapshots.size(), 3);
 
-    const auto expanded = urd::Store<urd::sequence<uint64_t>> { 1, 3, 4 };
-    const auto generated_successors = urd::Store<urd::sequence<uint64_t>> { 2, 3, 4 };
-    const auto generated_candidates = urd::Store<urd::sequence<uint64_t>> { 2, 4, 5 };
+    const auto expanded = urd::Sequence<uint64_t> { 1, 3, 4 };
+    const auto generated_successors = urd::Sequence<uint64_t> { 2, 3, 4 };
+    const auto generated_candidates = urd::Sequence<uint64_t> { 2, 4, 5 };
     for (size_t i = 0; i < event_handler->snapshots.size(); ++i)
     {
         const auto& [f_value, statistics] = event_handler->snapshots[i];
@@ -536,7 +554,7 @@ void expect_astar_duplicate_pruning_preserves_open_state(const tyr::planning::Ta
             const auto result = tyr::planning::astar_eager::find_solution(*context.environment, *heuristic, options);
             ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
             ASSERT_TRUE(result.plan);
-            EXPECT_EQ(result.plan->length(), 3);
+            EXPECT_EQ(result.plan->size(), 3);
         });
 }
 
@@ -566,7 +584,7 @@ void expect_one_step_goal_result(const tyr::planning::SearchResult<Kind>& result
 {
     ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
     ASSERT_TRUE(result.plan);
-    EXPECT_EQ(result.plan.value().length(), 1);
+    EXPECT_EQ(result.plan.value().size(), 1);
     EXPECT_EQ(result.statistics.num_generated_successors(), 1);
     EXPECT_EQ(result.statistics.num_pruned(), 0);
 }
@@ -627,7 +645,7 @@ void expect_iw_goal_bypasses_novelty_pruning(const tyr::planning::TaskPtr<Kind>&
             const auto result = tyr::planning::iw::find_solution(solver, 1, options);
             ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
             ASSERT_TRUE(result.plan);
-            EXPECT_EQ(result.plan->length(), 3);
+            EXPECT_EQ(result.plan->size(), 3);
             const auto solution_arity = event_handler->statistics().solution_arity();
             ASSERT_TRUE(solution_arity);
             EXPECT_EQ(*solution_arity, 1);
@@ -748,6 +766,35 @@ void expect_foreign_start_handling(const tyr::planning::TaskPtr<Kind>& task, con
     EXPECT_THROW(tyr::tests::get_applicable_action_bindings(*caller.successor_generator, foreign_start, {}), std::invalid_argument);
     options.start_node = tyr::tests::packed<Kind>(foreign_start);
     EXPECT_THROW(tyr::planning::astar_eager::find_solution(*caller.environment, *heuristic, options), std::invalid_argument);
+
+    const auto heuristics = std::vector<tyr::planning::HeuristicPtr<Kind>> { tyr::planning::GoalCountHeuristic<Kind>::create(other_task),
+                                                                             tyr::planning::MaxRPGHeuristic<Kind>::create(other_task),
+                                                                             tyr::planning::AddRPGHeuristic<Kind>::create(other_task),
+                                                                             tyr::planning::FFRPGHeuristic<Kind>::create(other_task),
+                                                                             tyr::planning::LMCutHeuristic<Kind>::create(other_task) };
+    for (const auto& other_heuristic : heuristics)
+    {
+        EXPECT_EQ(other_heuristic->task(), other_task.get());
+        EXPECT_THROW(tyr::planning::astar_eager::find_solution(*caller.environment, *other_heuristic), std::invalid_argument);
+        EXPECT_THROW(tyr::planning::gbfs_lazy::find_solution(*caller.environment, *other_heuristic), std::invalid_argument);
+        EXPECT_NO_THROW(tyr::planning::gbfs_lazy::find_solution(*foreign.environment, *other_heuristic));
+    }
+}
+
+template<TaskKind Kind>
+void expect_interrupt_ends_search(const tyr::planning::TaskPtr<Kind>& task)
+{
+    auto environment = tyr::planning::Environment<tyr::DeterministicTag, Kind>(task);
+    auto heuristic = tyr::planning::BlindHeuristic<Kind> {};
+    for (const auto num_workers : { size_t { 1 }, size_t { 2 } })
+    {
+        auto options = tyr::planning::astar_eager::Options<Kind> {};
+        options.num_shared_search_workers = num_workers;
+        options.goal_strategy = std::make_shared<SlowNeverGoalStrategy<Kind>>();
+        ygg::set_interrupt_check([] { throw std::runtime_error("interrupted"); });
+        EXPECT_THROW(tyr::planning::astar_eager::find_solution(environment, heuristic, options), std::runtime_error);
+        ygg::set_interrupt_check(nullptr);
+    }
 }
 
 template<TaskKind Kind>
@@ -933,7 +980,7 @@ void expect_sequential_expansion_stops_materializing_after_goal(const tyr::plann
     const auto result = tyr::planning::brfs::find_solution(*context.environment, options);
     ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
     ASSERT_TRUE(result.plan);
-    EXPECT_EQ(result.plan.value().length(), 1);
+    EXPECT_EQ(result.plan.value().size(), 1);
     EXPECT_EQ(result.statistics.num_registered_states(), 2);
 }
 
@@ -1040,6 +1087,13 @@ TEST(TyrPlanningSearchEngineTest, MaterializesCompatibleForeignStartsAndRejectsD
     expect_foreign_start_handling(tasks.lifted, other_tasks.lifted);
 }
 
+TEST(TyrPlanningSearchEngineTest, InterruptEndsSearch)
+{
+    const auto tasks = parse_tasks("parallel_search_simple.pddl");
+    expect_interrupt_ends_search(tasks.ground);
+    expect_interrupt_ends_search(tasks.lifted);
+}
+
 TEST(TyrPlanningSearchEngineTest, RejectsNullParallelHeuristicWorkers)
 {
     const auto tasks = parse_tasks("parallel_search_simple.pddl");
@@ -1063,7 +1117,7 @@ TEST(TyrPlanningSearchEngineTest, HashDistributedPolicyUsesOwnerRepositoriesWith
 
     ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
     ASSERT_TRUE(result.plan);
-    EXPECT_EQ(result.plan.value().length(), 1);
+    EXPECT_EQ(result.plan.value().size(), 1);
 }
 
 TEST(TyrPlanningAlternatingOpenListTest, BoostAffectsTheNextPop)
@@ -1153,7 +1207,7 @@ TEST(TyrPlanningSearchEngineTest, ParallelAStarSnapshotExcludesTimedOutWaitersBu
     execution.start(deadline, 0, options);
     execution.retain_successor();
 
-    auto threads = urd::Store<urd::sequence<std::jthread>> {};
+    auto threads = urd::Sequence<std::jthread> {};
     for (auto& worker : engine.workers)
     {
         threads.emplace_back(
@@ -1291,7 +1345,7 @@ void expect_plan_replays(const SearchContext<Kind>& context, const tyr::planning
     ASSERT_EQ(&plan.context(), context.repository.get());
     auto& repository = *context.repository;
     auto node = tyr::tests::packed<Kind>(plan.start_node());
-    for (const auto& labeled_node : plan.successors())
+    for (const auto& labeled_node : plan)
     {
         // A plan's transitions are its own: each successor's label, replayed as it reads.
         const auto transition = labeled_node.label();
@@ -1477,8 +1531,8 @@ TEST(TyrPlanningSearchEngineTest, SearchAndReplayRespectTimedLiteralsThroughPlan
                 EXPECT_NEAR(result.plan->times().back(), 6, 1e-9);
 
                 using Label = tyr::planning::TransitionVariantChildView<Kind>;
-                auto labels = urd::Store<urd::sequence<Label>> {};
-                for (const auto& step : result.plan->successors())
+                auto labels = urd::Sequence<Label> {};
+                for (const auto& step : *result.plan)
                     labels.push_back(step.label());
                 const auto start = urd::built_view(result.plan->start_node());
                 const auto transitions = std::span<const Label>(labels);
@@ -1730,7 +1784,6 @@ TEST(TyrPlanningSearchEngineTest, TimedLiteralSearchIsIndependentOfSuccessorOrde
                 {
                     ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
                     ASSERT_TRUE(result.plan);
-                    ASSERT_TRUE(result.goal_node);
                     const auto times = result.plan->times();
                     ASSERT_FALSE(times.empty());
                     const auto finish = std::ranges::max(times);
@@ -1743,7 +1796,7 @@ TEST(TyrPlanningSearchEngineTest, TimedLiteralSearchIsIndependentOfSuccessorOrde
                     {
                         EXPECT_NE(std::ranges::find(times, 3), times.end());
                     }
-                    EXPECT_EQ(result.goal_node->total_time(), finish);
+                    EXPECT_EQ(result.plan->goal_node().total_time(), finish);
                     expect_plan_replays(context, *result.plan);
                 };
                 for (std::uint64_t seed = 0; seed < (workers == 1 ? 12U : 1U); ++seed)
@@ -1796,7 +1849,7 @@ TEST(TyrPlanningSearchEngineTest, SolvesTasksWithTimedWhens)
         ASSERT_TRUE(result.plan.has_value());
         EXPECT_NEAR(result.plan->cost(), makespan, 1e-9);
         expect_plan_replays(context, *result.plan);
-        EXPECT_EQ(result.plan->times().size(), result.plan->length());
+        EXPECT_EQ(result.plan->times().size(), result.plan->size());
         EXPECT_NEAR(result.plan->times().back() - result.plan->times().front(), makespan - result.plan->times().front(), 1e-9);
     };
     const auto timed_when = parse_fixture_tasks("durations", "timed_when");
@@ -1818,7 +1871,7 @@ TEST(TyrPlanningSearchEngineTest, SolvesTasksWithFixedDurationsInEffects)
         ASSERT_EQ(result.status, tyr::planning::SearchStatus::SOLVED);
         ASSERT_TRUE(result.plan.has_value());
         expect_plan_replays(context, *result.plan);
-        ASSERT_EQ(result.plan->times().size(), result.plan->length());
+        ASSERT_EQ(result.plan->times().size(), result.plan->size());
         auto longest = 0.0;
         for (const auto duration : result.plan->durations())
             if (!std::isnan(duration))
@@ -1851,8 +1904,6 @@ TEST(TyrPlanningSearchEngineTest, SearchesMinimizedMetrics)
         auto heuristic = tyr::planning::BlindHeuristic<Kind>::create();
         const auto result = tyr::planning::astar_eager::find_solution(*context.environment, *heuristic, tyr::planning::astar_eager::Options<Kind> {});
         ASSERT_TRUE(result.plan);
-        ASSERT_TRUE(result.goal_node);
-        EXPECT_EQ(result.goal_node->accumulators(), result.plan->goal_node().accumulators());
         EXPECT_DOUBLE_EQ(result.plan->cost(), cost);
     };
     const auto reject = []<TaskKind Kind>(const tyr::planning::TaskPtr<Kind>& task)
@@ -1919,7 +1970,7 @@ TEST(TyrPlanningSearchEngineTest, PublishesScheduledTemporalPlans)
                 ASSERT_TRUE(result.plan);
                 ASSERT_FALSE(result.plan->empty());
                 EXPECT_EQ(events->solved_metric, result.plan->metric());
-                EXPECT_EQ(events->times.size(), result.plan->length());
+                EXPECT_EQ(events->times.size(), result.plan->size());
                 EXPECT_TRUE(std::ranges::equal(events->times, result.plan->times()));
                 EXPECT_TRUE(
                     std::ranges::equal(events->durations, result.plan->durations(), [](auto a, auto b) { return a == b || (std::isnan(a) && std::isnan(b)); }));

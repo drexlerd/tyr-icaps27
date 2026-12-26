@@ -71,7 +71,7 @@ void expect_schema_queries_match_filtered_successors()
     const auto count_action_bindings = [](const auto& task)
     {
         auto count = size_t { 0 };
-        for (const auto action : task->domain().domain().actions())
+        for (const auto action : task->formalism_domain().actions())
             count += task->repository()->template size<ygg::Row<tyr::formalism::ActionVariant<tyr::LiftedTag>>>(action.index());
         return count;
     };
@@ -122,7 +122,7 @@ void expect_schema_queries_match_filtered_successors()
     using ObjectIndices = std::span<const urd::index<formalism::Object>>;
     // An offered binding: the record a caller fills, kept for the rest of the test so that it is read through a
     // repository as a borrowed binding.
-    auto offers = urd::Store<urd::sequence<urd::builder<ygg::Row<tyr::formalism::ActionVariant<LiftedTag>>, tyr::formalism::Repository>>, urd::stable_refs>();
+    auto offers = urd::Sequence<urd::builder<ygg::Row<tyr::formalism::ActionVariant<LiftedTag>>, tyr::formalism::Repository>, urd::stable_refs>();
     const auto offer = [&offers](auto action, ObjectIndices objects) -> const auto&
     {
         auto& data = offers.emplace_back();
@@ -225,13 +225,13 @@ void expect_schema_queries_match_filtered_successors()
         const auto left = tyr::tests::built_state(lhs);
         const auto right = tyr::tests::built_state(rhs);
         return lhs.metric() == rhs.metric() && std::ranges::equal(left.fluent_fact_index_values(), right.fluent_fact_index_values())
-               && std::ranges::equal(left.template atom_indices<::tyr::formalism::DerivedTag>(), right.template atom_indices<::tyr::formalism::DerivedTag>())
-               && std::ranges::equal(left.template fterm_index_values<formalism::FluentTag>(), right.template fterm_index_values<formalism::FluentTag>());
+               && std::ranges::equal(left.atom_indices(::tyr::formalism::DerivedTag {}), right.atom_indices(::tyr::formalism::DerivedTag {}))
+               && std::ranges::equal(left.fterm_index_values(formalism::FluentTag {}), right.fterm_index_values(formalism::FluentTag {}));
     };
     const auto num_action_bindings = count_action_bindings(task);
     const auto states_before_streaming = state_repository->template size<::tyr::planning::State<Kind>>();
     auto packed_nodes = tyr::tests::OwnedNodeBuilderViewList<Kind> {};
-    auto streamed_states = urd::Store<urd::sequence<std::pair<tyr::planning::StateBuilder<Kind>, ygg::float_t>>> {};
+    auto streamed_states = urd::Sequence<std::pair<tyr::planning::StateBuilder<Kind>, ygg::float_t>> {};
     size_t streamed = 0;
     // The storage of the successors' builder: the callback's successors share one builder.
     const void* successor_storage = nullptr;
@@ -308,7 +308,7 @@ void expect_schema_queries_match_filtered_successors()
     { return tyr::tests::same_label(lhs.label(), rhs.label()) && same_node(lhs.node(), rhs.node()); };
     ASSERT_EQ(all_successors.size(), 4);
     auto schemas = tyr::formalism::ActionVariantViewList<LiftedTag> {};
-    for (const auto& action_list : { task->domain().domain().actions(), task->task().domain().actions() })
+    for (const auto& action_list : { task->formalism_domain().actions(), task->task().domain().actions() })
         schemas.insert(schemas.end(), action_list.begin(), action_list.end());
 
     for (auto* generator : { source.get(), worker.get() })
@@ -316,9 +316,9 @@ void expect_schema_queries_match_filtered_successors()
         for (const auto action : schemas)
         {
             SCOPED_TRACE(action.name().str());
-            auto expected_successors = urd::Store<urd::sequence<tyr::planning::SuccessorBuilderView<tyr::DeterministicTag, Kind>>> {};
-            auto expected_nodes = urd::Store<urd::sequence<tyr::planning::NodeBuilderView<Kind>>> {};
-            auto expected_bindings = urd::Store<urd::sequence<tyr::formalism::ActionRowView>> {};
+            auto expected_successors = urd::Sequence<tyr::planning::SuccessorBuilderView<tyr::DeterministicTag, Kind>> {};
+            auto expected_nodes = urd::Sequence<tyr::planning::NodeBuilderView<Kind>> {};
+            auto expected_bindings = urd::Sequence<tyr::formalism::ActionRowView> {};
             for (const auto& successor : all_successors)
                 if (tyr::tests::label_binding(successor.label()).relation().index() == action.index())
                 {
@@ -388,7 +388,7 @@ void expect_schema_queries_match_filtered_successors()
                       nodes.empty());
             EXPECT_EQ(schema_streamed, nodes.empty() ? 0 : 1);
 
-            auto callback_bindings = urd::Store<urd::sequence<tyr::formalism::ActionRowView>> {};
+            auto callback_bindings = urd::Sequence<tyr::formalism::ActionRowView> {};
             auto callback_successors = tyr::tests::OwnedSuccessorBuilderViewList<Kind> {};
             {
                 const auto evaluated = generator->applicable_actions(initial_node, { .action = action, .accept = {}, .stop = {} });
@@ -474,7 +474,7 @@ void expect_schema_queries_match_filtered_successors()
                                                                   callback_bindings.push_back(tyr::tests::interned_binding<Kind>(*generator, binding));
                                                                   return true;
                                                               }));
-            auto filtered_bindings = urd::Store<urd::sequence<tyr::formalism::ActionRowView>> {};
+            auto filtered_bindings = urd::Sequence<tyr::formalism::ActionRowView> {};
             std::ranges::copy_if(bindings, std::back_inserter(filtered_bindings), accepts_low);
             EXPECT_EQ(callback_bindings, filtered_bindings);
 
@@ -574,7 +574,7 @@ void expect_schema_queries_match_filtered_successors()
                 [&](tyr::planning::ActionBindingView<Kind> borrowed)
                 {
                     const auto binding = tyr::tests::interned_binding<Kind>(*generator, borrowed);
-                    auto indices = urd::Store<urd::sequence<urd::index<formalism::Object>>> {};
+                    auto indices = urd::Sequence<urd::index<formalism::Object>> {};
                     for (const auto object : binding.template get<urd::index<formalism::Object>>())
                         indices.emplace_back(object);
                     const auto objects = ObjectIndices(indices);
@@ -605,7 +605,7 @@ void expect_schema_queries_match_filtered_successors()
                 {
                     const auto action = tyr::formalism::action_of(binding);
                     const auto& values = binding.values();
-                    const auto saved = urd::Store<urd::sequence<ygg::Value>>(values.begin(), values.end());
+                    const auto saved = urd::Sequence<ygg::Value>(values.begin(), values.end());
                     const auto count_before_check = count_action_bindings(task);
                     EXPECT_EQ(generator->check_action_binding(evaluated, binding), tyr::planning::ActionBindingStatus::APPLICABLE);
                     EXPECT_EQ(count_action_bindings(task), count_before_check);
@@ -648,7 +648,7 @@ void expect_schema_queries_match_filtered_successors()
             auto fresh_repository = tyr::planning::StateRepository<Kind>::create(fresh_task);
             auto fresh_generator = tyr::planning::SuccessorGenerator<Kind>::create(fresh_task);
             const auto node = tyr::tests::owned_initial_node(*fresh_repository, *fresh_axioms);
-            const auto fresh_actions = fresh_task->domain().domain().actions();
+            const auto fresh_actions = fresh_task->formalism_domain().actions();
             const auto alias = std::ranges::find_if(fresh_actions, [](auto action) { return action.name().str() == "alias"; });
             ASSERT_NE(alias, fresh_actions.end());
             ASSERT_EQ(count_action_bindings(fresh_task), 0);
@@ -725,7 +725,7 @@ void expect_schema_queries_match_filtered_successors()
     EXPECT_EQ(count_action_bindings(task), outside_count);
 
     auto foreign_task = make_lifted_task();
-    const auto foreign_action = foreign_task->domain().domain().actions()[0];
+    const auto foreign_action = foreign_task->formalism_domain().actions()[0];
     const auto foreign_constants = foreign_task->task().domain().constants();
     const auto foreign_low = std::ranges::find_if(foreign_constants, [](auto object) { return object.name().str() == "low"; });
     ASSERT_NE(foreign_low, foreign_constants.end());

@@ -22,6 +22,10 @@ std::shared_ptr<GoalCountHeuristic<Kind, V>> GoalCountHeuristic<Kind, V>::create
 { return std::make_shared<GoalCountHeuristic<Kind, V>>(std::move(task)); }
 
 template<TaskKind Kind, typename V>
+const Task<Kind>* GoalCountHeuristic<Kind, V>::task() const noexcept
+{ return m_task.get(); }
+
+template<TaskKind Kind, typename V>
 void GoalCountHeuristic<Kind, V>::set_goal(formalism::ConjunctiveConditionView<GroundTag> goal)
 { m_goal = goal; }
 
@@ -32,19 +36,19 @@ ygg::float_t GoalCountHeuristic<Kind, V>::evaluate(const V& state)
 
     auto state_context = StateContext<Kind> { *m_task, state };
 
-    for (const auto fact : m_goal.template facts<formalism::PositiveTag>())
+    for (const auto fact : m_goal.facts(formalism::PositiveTag {}))
     {
         if (!is_applicable<formalism::PositiveTag>(fact, state_context))
             ++unsat_counter;
     }
 
-    for (const auto fact : m_goal.template facts<formalism::NegativeTag>())
+    for (const auto fact : m_goal.facts(formalism::NegativeTag {}))
     {
         if (!is_applicable<formalism::NegativeTag>(fact, state_context))
             ++unsat_counter;
     }
 
-    for (const auto fact : m_goal.template literals<formalism::DerivedTag>())
+    for (const auto fact : m_goal.literals(formalism::DerivedTag {}))
     {
         if (!is_applicable(fact, state_context))
             ++unsat_counter;

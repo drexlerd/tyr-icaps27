@@ -24,20 +24,14 @@ namespace urd
 /// A state's numeric values: a value per function term, NaN where it has none. Its pool packs them and names them by
 /// its handle.
 template<::tyr::TaskKind Kind>
-struct data<::tyr::planning::NumericStorage<Kind>>
+struct data<::tyr::planning::NumericStorage<Kind>> : urd::move_only
 {
     urd::key<::tyr::planning::NumericStorage<Kind>> index;
-    urd::Store<urd::sequence<ygg::float_t>, urd::flat> values;
+    urd::Sequence<ygg::float_t, urd::flat> values;
 
     data() = default;
 
-    explicit data(urd::Store<urd::sequence<ygg::float_t>, urd::flat> values_) : index(), values(std::move(values_)) {}
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
+    explicit data(urd::Sequence<ygg::float_t, urd::flat> values_) : index(), values(std::move(values_)) {}
 
     using fields = urd::Fields<urd::field<"values", &data::values>>;
 

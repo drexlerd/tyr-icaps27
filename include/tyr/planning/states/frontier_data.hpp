@@ -25,29 +25,23 @@ namespace urd
 /// action protects over all its open action holds (open_action_data.hpp). A timeline holds it in place
 /// (timeline_data.hpp); its builder orders and records happenings (frontier_builder.hpp).
 template<>
-struct data<::tyr::planning::Frontier>
+struct data<::tyr::planning::Frontier> : urd::move_only
 {
-    urd::Store<urd::sequence<::tyr::planning::VariableEntry>, urd::flat> variables;
-    urd::Store<urd::sequence<::tyr::planning::TermEntry>, urd::flat> terms;
+    urd::Sequence<::tyr::planning::VariableEntry, urd::flat> variables;
+    urd::Sequence<::tyr::planning::TermEntry, urd::flat> terms;
     /// The happenings that read every variable (a derived condition).
-    urd::Store<urd::sequence<::tyr::planning::Timepoint>, urd::flat> every_readers;
+    urd::Sequence<::tyr::planning::Timepoint, urd::flat> every_readers;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<::tyr::planning::VariableEntry>, urd::flat> variables_,
-         urd::Store<urd::sequence<::tyr::planning::TermEntry>, urd::flat> terms_,
-         urd::Store<urd::sequence<::tyr::planning::Timepoint>, urd::flat> every_readers_) :
+    data(urd::Sequence<::tyr::planning::VariableEntry, urd::flat> variables_,
+         urd::Sequence<::tyr::planning::TermEntry, urd::flat> terms_,
+         urd::Sequence<::tyr::planning::Timepoint, urd::flat> every_readers_) :
         variables(std::move(variables_)),
         terms(std::move(terms_)),
         every_readers(std::move(every_readers_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"variables", &data::variables, urd::sorted, urd::unique>,
                                urd::field<"terms", &data::terms, urd::sorted, urd::unique>,

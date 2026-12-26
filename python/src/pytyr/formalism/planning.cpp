@@ -88,7 +88,7 @@ void bind_planning_module_definitions(nb::module_& m)
 
     nb::class_<FDRContext>(m, "FDRContext")  //
         .def(nb::init<RepositoryPtr>(), "repository"_a)
-        .def(nb::init<const urd::Store<urd::sequence<AtomViewList<GroundTag, FluentTag>>>&, RepositoryPtr>(), "ground_mutex_groups"_a, "repository"_a)
+        .def(nb::init<const urd::Sequence<AtomViewList<GroundTag, FluentTag>>&, RepositoryPtr>(), "ground_mutex_groups"_a, "repository"_a)
         .def("fact", nb::overload_cast<AtomView<GroundTag, FluentTag>>(&FDRContext::fact), "atom"_a, nb::keep_alive<0, 1>())
         .def("variables", &FDRContext::variables);
 
@@ -97,9 +97,8 @@ void bind_planning_module_definitions(nb::module_& m)
      */
 
     {
-        auto cls = nb::class_<PlanningDomain>(m, "PlanningDomain")  //
+        auto cls = nb::class_<PlanningDomain, DomainView>(m, "PlanningDomain")  //
                        .def(nb::init<DomainView, RepositoryPtr, std::optional<std::filesystem::path>>(), "domain"_a, "repository"_a, "path"_a = nb::none())
-                       .def("domain", &PlanningDomain::domain)
                        .def("repository", &PlanningDomain::repository)
                        .def("path", &PlanningDomain::path);
         urd::python::add_print(cls);
@@ -107,17 +106,16 @@ void bind_planning_module_definitions(nb::module_& m)
 
     {
         using V = PlanningTask<LiftedTag>;
-        auto cls = nb::class_<V>(m, "LiftedPlanningTask")  //
+        auto cls = nb::class_<V, TaskView<LiftedTag>>(m, "LiftedPlanningTask")  //
                        .def(nb::init<TaskView<LiftedTag>, FDRContextPtr, RepositoryPtr, PlanningDomain, std::optional<std::filesystem::path>>(),
                             "task"_a,
                             "fdr_context"_a,
                             "repository"_a,
                             "planning_domain"_a,
                             "path"_a = nb::none())
-                       .def("task", &V::task)
                        .def("repository", &V::repository)
                        .def("fdr_context", &V::fdr_context, nb::rv_policy::reference_internal)
-                       .def("domain", &V::domain, nb::rv_policy::reference_internal)
+                       .def("formalism_domain", &V::formalism_domain, nb::rv_policy::reference_internal)
                        .def("path", &V::path)
                        .def("variable_domains", &V::variable_domains_view, nb::rv_policy::reference_internal);
         urd::python::add_print(cls);
@@ -125,11 +123,10 @@ void bind_planning_module_definitions(nb::module_& m)
 
     {
         using V = PlanningTask<GroundTag>;
-        auto cls = nb::class_<V>(m, "GroundPlanningTask")  //
-                       .def("task", &V::task)
+        auto cls = nb::class_<V, TaskView<GroundTag>>(m, "GroundPlanningTask")  //
                        .def("repository", &V::repository)
                        .def("fdr_context", &V::fdr_context, nb::rv_policy::reference_internal)
-                       .def("domain", &V::domain, nb::rv_policy::reference_internal)
+                       .def("formalism_domain", &V::formalism_domain, nb::rv_policy::reference_internal)
                        .def("path", &V::path);
         urd::python::add_print(cls);
     }

@@ -59,7 +59,7 @@ namespace
 {
 using Source = NodeBuilderView<LiftedTag>;
 using Builder = StateBuilder<LiftedTag>;
-using Bindings = urd::Store<urd::sequence<formalism::ActionRowView>>;
+using Bindings = urd::Sequence<formalism::ActionRowView>;
 using BindingData = urd::builder<ygg::Row<formalism::ActionVariant<LiftedTag>>, formalism::Repository>;
 }
 
@@ -83,14 +83,14 @@ struct SuccessorGenerator<LiftedTag>::Evaluation
 
     datalog::ProgramWorkspace<LiftedTag> workspace;
     /// The schedulers of the program of all action rules (the effect rules are not evaluated).
-    urd::Store<urd::sequence<datalog::Scheduler<LiftedTag>>> schedulers;
+    urd::Sequence<datalog::Scheduler<LiftedTag>> schedulers;
     /// Computes the applicable bindings, which only enumerating them reads: none once they are computed.
     std::optional<datalog::ProgramExecutionContext<LiftedTag>> pending;
     /// Queries the effect rules over the facts, per applicable binding.
     datalog::Stepper<LiftedTag> stepper;
 
 private:
-    static urd::Store<urd::sequence<datalog::Scheduler<LiftedTag>>> create_schedulers(const ApplicableActionProgram::SchemaProgram& program)
+    static urd::Sequence<datalog::Scheduler<LiftedTag>> create_schedulers(const ApplicableActionProgram::SchemaProgram& program)
     { return datalog::create_schedulers(program.strata, program.listeners, program.program.context(), program.program); }
 };
 
@@ -103,7 +103,7 @@ struct SuccessorGenerator<LiftedTag>::Impl
     {
         formalism::ProgramView<LiftedTag> program;
         const StateInputs* inputs;
-        urd::Store<urd::sequence<datalog::Scheduler<LiftedTag>>> schedulers;
+        urd::Sequence<datalog::Scheduler<LiftedTag>> schedulers;
     };
 
     struct Definition
@@ -126,9 +126,9 @@ struct SuccessorGenerator<LiftedTag>::Impl
         formalism::Builder builders;
         /// The binding a transition binds effects in, and the one the stepper's monitor grounds an open action's
         /// conditions in.
-        urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat> binding;
-        urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat> monitor_binding;
-        urd::Store<urd::slots<Evaluation>> evaluations;
+        urd::Sequence<urd::index<formalism::Object>, urd::flat> binding;
+        urd::Sequence<urd::index<formalism::Object>, urd::flat> monitor_binding;
+        urd::Slots<Evaluation> evaluations;
         /// The evaluation transitions read before any is selected, which the statistics of workers are added to.
         urd::handle<Evaluation> first;
         /// The evaluation transitions read (its effect atoms, its workspace's static extensions): the last selected
@@ -138,9 +138,9 @@ struct SuccessorGenerator<LiftedTag>::Impl
         /// monitor's.
         formalism::GroundingContext<formalism::Builder, formalism::Repository> grounder;
         formalism::GroundingContext<formalism::Builder, formalism::Repository> monitor_grounder;
-        urd::Store<urd::map<formalism::ActionVariantView<LiftedTag>, SchemaEvaluator>> schema_evaluators;
+        urd::Map<formalism::ActionVariantView<LiftedTag>, SchemaEvaluator> schema_evaluators;
         /// The objects of an action binding a static extension extends.
-        urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat> static_objects;
+        urd::Sequence<urd::index<formalism::Object>, urd::flat> static_objects;
 
         /// What it generates transitions in (transitions.hpp), shared with the ground generator.
         TransitionWorkspace<LiftedTag> transitions;
@@ -184,7 +184,7 @@ struct SuccessorGenerator<LiftedTag>::Impl
         const auto action = formalism::action_of(binding);
         if (!binding.context().contains(action.index()))
             throw std::invalid_argument("SuccessorGenerator: action schema does not belong to its source repository.");
-        if (!validate_binding_objects(action, binding.template resolve<formalism::Object>()))
+        if (!validate_binding_objects(action, binding.objects()))
             throw std::invalid_argument("SuccessorGenerator: object does not belong to the task repository.");
     }
 
@@ -273,6 +273,8 @@ struct SuccessorGenerator<LiftedTag>::Impl
     void print_summary(size_t verbosity) const;
     void absorb_statistics(const Impl& worker);
 
+    [[nodiscard]] const TaskPtr<LiftedTag>& task() const noexcept { return definition->task; }
+
     std::shared_ptr<const Definition> definition;
     Evaluator evaluator;
 };
@@ -303,7 +305,7 @@ SuccessorGenerator<LiftedTag>::Impl::Evaluator::Evaluator(const Definition& defi
 
 void SuccessorGenerator<LiftedTag>::Impl::evaluate(Evaluation& evaluation, const Source& node, const ActionBindingFilter<LiftedTag>& filter)
 {
-    validate_task(definition->task, node);
+    validate_task<LiftedTag>(*this, node);
     auto* schema = filter.action ? &schema_evaluator(*filter.action) : nullptr;
     const auto source_state = node.state().unpack();
     const auto state_context = state_context_of(node, source_state);
@@ -356,7 +358,7 @@ bool SuccessorGenerator<LiftedTag>::Impl::for_each_applicable_action_binding(Eva
     {
         if (action && schema != *action)
             continue;
-        for (const auto& binding : datalog::rows(evaluation.workspace.facts.fact_sets.get<formalism::DerivedTag>(), mapped.applicability))
+        for (const auto& binding : datalog::rows(evaluation.workspace.facts.fact_sets.get(formalism::DerivedTag {}), mapped.applicability))
         {
             if (stop())
                 return false;
@@ -408,7 +410,7 @@ void SuccessorGenerator<LiftedTag>::Impl::print_summary(size_t verbosity) const
 {
     if (verbosity < 1)
         return;
-    auto workspaces = urd::Store<urd::sequence<const datalog::ProgramWorkspace<LiftedTag>*>> {};
+    auto workspaces = urd::Sequence<const datalog::ProgramWorkspace<LiftedTag>*> {};
     evaluator.evaluations.for_each_slot([&](const Evaluation& evaluation) { workspaces.push_back(&evaluation.workspace); });
     print_statistics(workspaces, "Successor generator");
 }
@@ -484,7 +486,7 @@ struct TransitionPolicy<LiftedTag, Impl>
     /// reads its values untyped (ygg::Value): each is an object's index.
     template<formalism::ActionRowViewConcept Binding>
     static std::optional<ActionBindingStatus> admit(Impl& impl, Binding binding)
-    { return impl.admit(formalism::action_of(binding), binding.template resolve<formalism::Object>()); }
+    { return impl.admit(formalism::action_of(binding), binding.objects()); }
 };
 
 }  // namespace tyr::planning

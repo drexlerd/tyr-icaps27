@@ -18,7 +18,9 @@ namespace tyr::planning
 {
 
 template<TaskKind Kind, typename Tag, bool ThreadSafe>
-StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::StateComponentRepository(Context& ctx) : m_float_vectors(&ctx.float_vectors)
+StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::StateComponentRepository(Context& ctx, StorageScratch& scratch) :
+    m_float_vectors(&ctx.float_vectors),
+    m_scratch(&scratch)
 {
 }
 
@@ -38,11 +40,11 @@ bool StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::writes_to_
     if (values.size() != m_float_vectors->row_size(hint.parent->numeric_storage.value))
         return false;
 
-    m_writes.clear();
+    m_scratch->float_writes.clear();
     for (const auto& change : hint.delta->numerics)
     {
-        const auto position = static_cast<ygg::uint_t>(change.fterm.value);
-        m_writes.push_back(urd::Write<ygg::float_t> { position, values[position] });
+        const auto position = change.fterm.value;
+        m_scratch->float_writes.push_back(urd::Write<ygg::float_t> { position, values[position] });
     }
     return true;
 }
@@ -53,21 +55,20 @@ auto StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::insert_bui
 {
     if (!writes_to_parent(unpacked, hint))
         return insert_built(unpacked);
-    const auto [handle, inserted] = m_float_vectors->insert(hint.parent->numeric_storage.value, m_writes);
+    const auto [handle, inserted] = m_float_vectors->insert(hint.parent->numeric_storage.value, m_scratch->float_writes);
     return { Key(handle), inserted };
 }
 
 template<TaskKind Kind, typename Tag, bool ThreadSafe>
-auto StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::find_built(const Unpacked& unpacked) const -> std::optional<Key>
-{ return found_key<NumericStorage<Kind>>(m_float_vectors->find(unpacked.values)); }
+auto StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::find_built(const Unpacked& unpacked) const -> Key
+{ return Key(m_float_vectors->find(unpacked.values)); }
 
 template<TaskKind Kind, typename Tag, bool ThreadSafe>
-auto StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::find_built(const Unpacked& unpacked, const SuccessorHint<Kind>& hint) const
-    -> std::optional<Key>
+auto StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::find_built(const Unpacked& unpacked, const SuccessorHint<Kind>& hint) const -> Key
 {
     if (!writes_to_parent(unpacked, hint))
         return find_built(unpacked);
-    return found_key<NumericStorage<Kind>>(m_float_vectors->find(hint.parent->numeric_storage.value, m_writes));
+    return Key(m_float_vectors->find(hint.parent->numeric_storage.value, m_scratch->float_writes));
 }
 
 template<TaskKind Kind, typename Tag, bool ThreadSafe>
@@ -78,14 +79,14 @@ void StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::unpack(con
 }
 
 template<TaskKind Kind, typename Tag, bool ThreadSafe>
-urd::Store<urd::sequence<ygg::float_t>> StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::unpack(Key key) const
+urd::Sequence<ygg::float_t> StateComponentRepository<NumericStorage<Kind>, Tag, ThreadSafe>::unpack(Key key) const
 {
-    auto values = urd::Store<urd::sequence<ygg::float_t>>(m_float_vectors->row_size(key.value));
+    auto values = urd::Sequence<ygg::float_t>(m_float_vectors->row_size(key.value));
     m_float_vectors->copy(key.value, values);
     return values;
 }
 
-template class StateComponentRepository<NumericStorage<GroundTag>, StateStoragePolicyTag, true>;
-template class StateComponentRepository<NumericStorage<LiftedTag>, StateStoragePolicyTag, true>;
+template class StateComponentRepository<NumericStorage<GroundTag>, StateStoragePolicy<GroundTag>, true>;
+template class StateComponentRepository<NumericStorage<LiftedTag>, StateStoragePolicy<LiftedTag>, true>;
 
 }

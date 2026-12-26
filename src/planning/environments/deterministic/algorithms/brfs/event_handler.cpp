@@ -27,18 +27,13 @@ public:
     explicit DefaultWorkerEventHandler(urd::index<Worker> index) : m_index(index) {}
 
     void on_expand_node(const NodeBuilderView<Kind>& node) override
-    {
-        fmt::print("[BRFS][Worker {}] ----------------------------------------\n[BRFS][Worker {}] Expanding node: {}\n\n",
-                   static_cast<ygg::uint_t>(m_index.value),
-                   static_cast<ygg::uint_t>(m_index.value),
-                   node);
-    }
+    { fmt::print("[BRFS][Worker {}] ----------------------------------------\n[BRFS][Worker {}] Expanding node: {}\n\n", m_index.value, m_index.value, node); }
 
     void on_accept_successor(const NodeBuilderView<Kind>& succ_node, TransitionOutcome outcome) override
     {
         if (outcome != TransitionOutcome::OPENED && outcome != TransitionOutcome::GOAL)
             return;
-        fmt::print("[BRFS][Worker {}] Successor node: {}\n\n", static_cast<ygg::uint_t>(m_index.value), succ_node);
+        fmt::print("[BRFS][Worker {}] Successor node: {}\n\n", m_index.value, succ_node);
     }
 
 private:
@@ -87,7 +82,7 @@ void DefaultEventHandler<Kind>::on_solved(const PlanBuilderView<DeterministicTag
 {
     if (m_verbosity < 1)
         return;
-    fmt::print("[BRFS] Plan found.\n[BRFS] Plan cost: {}\n[BRFS] Plan length: {}\n{}\n", plan.cost(), plan.length(), plan);
+    fmt::print("[BRFS] Plan found.\n[BRFS] Plan cost: {}\n[BRFS] Plan length: {}\n{}\n", plan.cost(), plan.size(), plan);
 }
 
 template<TaskKind Kind>

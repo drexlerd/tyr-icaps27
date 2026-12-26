@@ -9,11 +9,13 @@
 #include "tyr/planning/environments/deterministic/algorithms/utils.hpp"
 #include "tyr/planning/environments/deterministic/environment.hpp"
 
+#include <boost/mp11.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <urd/elements/concepts.hpp>
 #include <utility>
 
 namespace tyr::planning::astar_eager
@@ -31,6 +33,10 @@ struct Options : SearchOptions<Kind, EventHandlerPtr<Kind>>
 {
     CostMode cost_mode = CostMode::GENERAL;
     LayerSynchronization layer_synchronization = LayerSynchronization::BARRIER;
+
+    using fields =
+        boost::mp11::mp_append<typename SearchOptions<Kind, EventHandlerPtr<Kind>>::fields,
+                               urd::Fields<urd::field<"cost_mode", &Options::cost_mode>, urd::field<"layer_synchronization", &Options::layer_synchronization>>>;
 };
 
 /// The search in `environment` (a deterministic one: an environment that exists fits its task, temporal ones included).
@@ -76,7 +82,7 @@ public:
             start_node = m_options.start_node;
 
         const auto node = tyr::planning::normalize_start_node(*m_environment, start_node);
-        return OwnedNodeBuilderView<Kind>(keyed_node<Kind>(urd::resolve(node, state_repository())), &state_repository());
+        return urd::resolve(keyed_node<Kind>(urd::resolve(node, state_repository())), state_repository());
     }
 
     SearchResult<Kind> solve() { return find_solution(*m_environment, *m_heuristic, m_options); }

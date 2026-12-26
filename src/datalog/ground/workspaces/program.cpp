@@ -6,7 +6,6 @@
 #include "tyr/datalog/applicability.hpp"
 #include "tyr/formalism/expression_properties.hpp"
 
-#include <boost/mp11.hpp>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
@@ -29,13 +28,12 @@ void initialize_dependencies(formalism::ProgramView<GroundTag> program, GroundRu
     for (const auto rule : program.rules())
     {
         const auto body = rule.body();
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        dependencies.precondition_to_rules.for_each_tag(
+            [&](auto kind, auto& waiting_rules)
             {
-                for (const auto literal : body.template literals<F>())
+                for (const auto literal : body.literals(kind))
                     if (literal.polarity())
-                        dependencies.precondition_to_rules.template get<F>().update(literal.atom().row().index(),
-                                                                                    [&](auto& rules, bool) { rules.push_back(rule); });
+                        waiting_rules.update(literal.atom().row().index(), [&](auto& rules, bool) { rules.push_back(rule); });
             });
     }
 }
@@ -43,10 +41,10 @@ void initialize_dependencies(formalism::ProgramView<GroundTag> program, GroundRu
 
 ConstProgramWorkspace<GroundTag>::ConstProgramWorkspace(formalism::ProgramView<GroundTag> program_) :
     program(program_),
-    facts(program.template predicates<formalism::StaticTag>(),
-          program.template functions<formalism::StaticTag>(),
-          program.template atoms<formalism::StaticTag>(),
-          program.template fterm_values<formalism::StaticTag>(),
+    facts(program.predicates(formalism::StaticTag {}),
+          program.functions(formalism::StaticTag {}),
+          program.atoms(formalism::StaticTag {}),
+          program.fterm_values(formalism::StaticTag {}),
           program.context()),
     dependencies(program),
     strata(formalism::analysis::compute_rule_stratification(program))

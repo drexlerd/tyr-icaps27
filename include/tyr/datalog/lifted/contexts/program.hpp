@@ -42,7 +42,7 @@ struct ProgramExecutionContext<LiftedTag, AP, TP, CP>
     class Out
     {
     public:
-        Out(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws, urd::Store<urd::sequence<Scheduler<LiftedTag>>>& schedulers) : m_ws(&ws), m_schedulers(&schedulers) {}
+        Out(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws, urd::Sequence<Scheduler<LiftedTag>>& schedulers) : m_ws(&ws), m_schedulers(&schedulers) {}
 
         auto& facts() noexcept { return m_ws->facts; }
 
@@ -104,21 +104,20 @@ struct ProgramExecutionContext<LiftedTag, AP, TP, CP>
 
     private:
         ProgramWorkspace<LiftedTag, AP, TP, CP>* m_ws;
-        urd::Store<urd::sequence<Scheduler<LiftedTag>>>* m_schedulers;
+        urd::Sequence<Scheduler<LiftedTag>>* m_schedulers;
     };
 
     explicit ProgramExecutionContext(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws) : ProgramExecutionContext(ws, ws.schedulers) {}
 
     /// Schedulers must use the workspace's repository and a subset of its rules.
-    ProgramExecutionContext(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws, urd::Store<urd::sequence<Scheduler<LiftedTag>>>& schedulers) :
+    ProgramExecutionContext(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws, urd::Sequence<Scheduler<LiftedTag>>& schedulers) :
         ProgramExecutionContext(In(*ws.const_workspace), Out(ws, schedulers))
     { clear(); }
 
     /// The caller has reset the workspace and inserted this evaluation's input facts.
     static ProgramExecutionContext from_reset_workspace(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws) { return from_reset_workspace(ws, ws.schedulers); }
 
-    static ProgramExecutionContext from_reset_workspace(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws,
-                                                        urd::Store<urd::sequence<Scheduler<LiftedTag>>>& schedulers)
+    static ProgramExecutionContext from_reset_workspace(ProgramWorkspace<LiftedTag, AP, TP, CP>& ws, urd::Sequence<Scheduler<LiftedTag>>& schedulers)
     {
         auto context = ProgramExecutionContext(In(*ws.const_workspace), Out(ws, schedulers));
         context.initialize();
@@ -155,13 +154,12 @@ private:
         auto& out = this->out();
         // The engine's index is rebuilt from the facts the evaluation starts with.
         out.engine().assignment_sets.reset();
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        out.facts().fact_sets.for_each_tag(
+            [&](auto kind, const auto& facts)
             {
-                const auto& facts = out.facts().fact_sets.template get<F>();
                 for (const auto binding : rows(facts))
                     out.annotation_policy().initialize_annotation(binding.index(), out.annotations());
-                out.engine().assignment_sets.template get<F>().insert(facts);
+                out.engine().assignment_sets.get(kind).insert(facts);
             });
     }
 

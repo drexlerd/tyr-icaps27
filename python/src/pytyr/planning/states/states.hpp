@@ -28,6 +28,7 @@
 #include <tyr/planning/states/storages/policies/policy.hpp>
 #include <tyr/planning/successors/transition_view.hpp>
 #include <tyr/planning/tasks/task.hpp>
+#include <urd/elements/view.hpp>
 #include <urd/python/bindings.hpp>
 #include <urd/python/sequences/sequence.hpp>
 #include <urd/repr/sequences/sequence.hpp>
@@ -79,8 +80,7 @@ void bind_state_repository(nb::module_& m, const std::string& name)
         .def("find", nb::overload_cast<SuccessorBuilder<GeneralTag, Kind>&>(&T::template find<SuccessorBuilder<GeneralTag, Kind>>), "successor"_a)
         .def(
             "insert",
-            [](T& self, SuccessorBuilder<DeterministicTag, Kind>& successor)
-            { return OwnedSuccessorBuilderView<DeterministicTag, Kind>(self.insert(successor), &self); },
+            [](T& self, SuccessorBuilder<DeterministicTag, Kind>& successor) { return urd::resolve(self.insert(successor), self); },
             "successor"_a,
             nb::keep_alive<0, 1>(),
             "A deterministic successor interned, taken (the one given is left empty), owned (it keeps the repository alive).")
@@ -123,8 +123,8 @@ void bind_state_repository(nb::module_& m, const std::string& name)
             "create_state",
             [](T& self,
                AxiomEvaluator<Kind>& axiom_evaluator,
-               const urd::Store<urd::sequence<urd::data<formalism::FDRFact<formalism::FluentTag>>>>& fluent_facts,
-               const urd::Store<urd::sequence<std::pair<urd::index<formalism::FunctionTerm<GroundTag, formalism::FluentTag>>, ygg::float_t>>>& fterm_values)
+               const urd::Sequence<urd::data<formalism::FDRFact<formalism::FluentTag>>>& fluent_facts,
+               const urd::Sequence<std::pair<urd::index<formalism::FunctionTerm<GroundTag, formalism::FluentTag>>, ygg::float_t>>& fterm_values)
             { return self.share(self.create_state(axiom_evaluator, fluent_facts, fterm_values)); },
             "axiom_evaluator"_a,
             "fluent_facts"_a,
@@ -133,8 +133,8 @@ void bind_state_repository(nb::module_& m, const std::string& name)
             "create_state",
             [](T& self,
                AxiomEvaluator<Kind>& axiom_evaluator,
-               const urd::Store<urd::sequence<formalism::FDRFactView<formalism::FluentTag>>>& fluent_facts,
-               const urd::Store<urd::sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>>& fterm_values)
+               const urd::Sequence<formalism::FDRFactView<formalism::FluentTag>>& fluent_facts,
+               const urd::Sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>& fterm_values)
             { return self.share(self.create_state(axiom_evaluator, fluent_facts, fterm_values)); },
             "axiom_evaluator"_a,
             "fluent_facts"_a,
@@ -143,8 +143,8 @@ void bind_state_repository(nb::module_& m, const std::string& name)
             "create_state",
             [](T& self,
                AxiomEvaluator<Kind>& axiom_evaluator,
-               const urd::Store<urd::sequence<urd::owning_view<formalism::FDRFact<formalism::FluentTag>, formalism::Repository>>>& fluent_facts,
-               const urd::Store<urd::sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>>& fterm_values)
+               const urd::Sequence<urd::owning_view<formalism::FDRFact<formalism::FluentTag>, formalism::Repository>>& fluent_facts,
+               const urd::Sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>& fterm_values)
             { return self.share(self.create_state(axiom_evaluator, fluent_facts, fterm_values)); },
             "axiom_evaluator"_a,
             "fluent_facts"_a,

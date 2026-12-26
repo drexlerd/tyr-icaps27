@@ -89,7 +89,7 @@ public:
         return true;
     }
 
-    bool generate_updates(CostBuckets& cost_buckets, PendingPredicateAchieverFamily<LiftedTag>& pending_achievers)
+    void generate_updates(CostBuckets& cost_buckets, PendingPredicateAchieverFamily<LiftedTag>& pending_achievers)
     {
         auto& ctx = stratum();
         begin_iteration(ctx);
@@ -97,7 +97,6 @@ public:
         // The rules consumed the facts committed since they last ran; the commit phase collects the next ones.
         clear(ctx.out().program().facts().delta_fact_sets);
         reduce_worker_results(ctx, cost_buckets, pending_achievers);
-        return false;
     }
 
     Scheduler<LiftedTag>& scheduler() { return stratum().out().scheduler(); }
@@ -108,7 +107,7 @@ private:
 
     /// The goal atoms of kind F, by their position among all goal atoms.
     template<typename F>
-    using GoalPositions = urd::Store<urd::map<formalism::PredicateRowKey<F>, size_t>>;
+    using GoalPositions = urd::Map<formalism::PredicateRowKey<F>, size_t>;
 
     /// Enables the goal cutoff where stopping an iteration early keeps every witness: positive fluent goals without numeric
     /// constraints, propositional rules only, one stratum, and annotations without achievers.
@@ -120,7 +119,7 @@ private:
             if (!goal || !goal->numeric_constraints().empty() || m_ctx->out().schedulers().size() != 1)
                 return;
             const auto fact_sets = FactSets { m_ctx->in().facts().fact_sets, m_ctx->out().facts().fact_sets };
-            if (!is_applicable(goal->template literals<formalism::StaticTag>(), fact_sets))
+            if (!is_applicable(goal->literals(formalism::StaticTag {}), fact_sets))
                 return;
 
             auto min_edge_cost = std::numeric_limits<Cost>::max();
@@ -130,16 +129,16 @@ private:
 
             m_goal_positions.clear();
             m_num_goal_atoms = 0;
-            boost::mp11::mp_for_each<MutableTags>(
-                [&]<typename F>(F)
+            m_goal_positions.for_each_tag(
+                [&](auto kind, auto& positions)
                 {
-                    for (const auto literal : goal->template literals<F>())
-                        if (m_goal_positions.template get<F>().emplace(literal.atom().row().index(), m_num_goal_atoms).second)
+                    for (const auto literal : goal->literals(kind))
+                        if (positions.emplace(literal.atom().row().index(), m_num_goal_atoms).second)
                             ++m_num_goal_atoms;
                 });
             // The added goals too: the cutoff stops once all of them are final.
             for (const auto fact : m_ctx->out().tp().added_goals())
-                if (m_goal_positions.template get<formalism::FluentTag>().emplace(fact, m_num_goal_atoms).second)
+                if (m_goal_positions.get(formalism::FluentTag {}).emplace(fact, m_num_goal_atoms).second)
                     ++m_num_goal_atoms;
             m_goal_final.clear();
             m_min_edge_cost = min_edge_cost == std::numeric_limits<Cost>::max() ? static_cast<Cost>(0) : min_edge_cost;
@@ -153,12 +152,12 @@ private:
     {
         const auto& program_out = ctx.out().program();
         auto result = std::optional<Cost> {};
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        program_out.facts().delta_fact_sets.for_each(
+            [&](const auto& facts)
             {
                 if (result)
                     return;
-                for (const auto atom : rows(program_out.facts().delta_fact_sets.template get<F>()))
+                for (const auto atom : rows(facts))
                     if (const auto* annotation = program_out.annotations().find(atom.index()))
                     {
                         result = cost(*annotation);
@@ -188,12 +187,12 @@ private:
         m_goal_final.clear();
         const auto& program_out = ctx.out().program();
         const auto facts = FactSets { m_ctx->in().facts().fact_sets, program_out.facts().fact_sets };
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        m_goal_positions.for_each_tag(
+            [&](auto kind, const auto& positions)
             {
-                for (const auto& [atom, i] : m_goal_positions.template get<F>())
+                for (const auto& [atom, i] : positions)
                 {
-                    if (contains(facts.template get<F>(), atom))
+                    if (contains(facts.get(kind), atom))
                         observe_goal_atom(i, static_cast<Cost>(0));
                     else if (const auto* annotation = program_out.annotations().find(atom))
                         observe_goal_atom(i, cost(*annotation));
@@ -206,11 +205,10 @@ private:
     {
         if (!m_goal_cutoff_enabled || m_goal_cutoff_stopped)
             return;
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        m_goal_positions.for_each_tag(
+            [&](auto kind, const auto& positions)
             {
-                const auto& positions = m_goal_positions.template get<F>();
-                for (const auto head : heads.template get<F>())
+                for (const auto head : heads.get(kind))
                     if (const auto it = positions.find(head); it != positions.end())
                         if (const auto* annotation = ctx.out().program().delta_annotations().find(head))
                             observe_goal_atom(it->second, cost(*annotation));
@@ -219,11 +217,11 @@ private:
 
     [[nodiscard]] bool goal_cutoff_stopped() const noexcept { return m_goal_cutoff_stopped; }
 
-    static void create_nullary_binding(urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat>& binding) { binding.clear(); }
+    static void create_nullary_binding(urd::Sequence<urd::index<formalism::Object>, urd::flat>& binding) { binding.clear(); }
 
     static void create_general_binding(std::span<const urd::data<vefr::kckp::Vertex>> clique,
                                        const StaticConsistencyGraph& consistency_graph,
-                                       urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat>& binding)
+                                       urd::Sequence<urd::index<formalism::Object>, urd::flat>& binding)
     {
         const auto k = clique.size();
         const auto& graph = consistency_graph.graph();
@@ -242,13 +240,23 @@ private:
         auto& out = ctx.out();
         auto& heads = out.head_bindings();
         heads.clear();
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        heads.for_each_tag(
+            [&](auto kind, auto& kind_heads)
             {
-                for (const auto head_atom : ctx.in().cws_rule().rule().template heads<F>())
-                    heads.template get<F>().push_back(formalism::ground_row(head_atom, out.ground_context()).first);
+                for (const auto head_atom : ctx.in().cws_rule().rule().heads(kind))
+                    kind_heads.push_back(formalism::ground_row(head_atom, out.ground_context()).first);
             });
         insert_propositional_update(std::as_const(heads), input, out.head_updates(), out.delta_annotations());
+    }
+
+    static RuleUpdateInput<LiftedTag, AP, CP> make_input(RuleWorkerExecutionContext<AP, TP, CP>& wrctx)
+    {
+        auto& in = wrctx.in();
+        return make_rule_update_input(RuleInstance<LiftedTag> { in.cws_rule().rule(), wrctx.out().ground_context() },
+                                      in.fact_sets(),
+                                      in.annotations(),
+                                      in.annotation_policy(),
+                                      in.cost_policy());
     }
 
     void generate_nullary_case(RuleExecutionContext<AP, TP, CP>& rctx)
@@ -257,11 +265,7 @@ private:
 
         auto& in = wrctx.in();
         auto& out = wrctx.out();
-        auto input = make_rule_update_input(RuleInstance<LiftedTag> { in.cws_rule().rule(), out.ground_context() },
-                                            in.fact_sets(),
-                                            in.annotations(),
-                                            in.annotation_policy(),
-                                            in.cost_policy());
+        auto input = make_input(wrctx);
         ++out.statistics().num_executions;
         ++out.statistics().num_generated_rules;
 
@@ -273,7 +277,7 @@ private:
         auto& applicability_cache = out.applicability_cache();
 
         const auto statically_applicable = [&]()
-        { return applicability_cache.static_nullary && is_applicable(conflicting_condition.template literals<formalism::StaticTag>(), applicability_context); };
+        { return applicability_cache.static_nullary && is_applicable(conflicting_condition.literals(formalism::StaticTag {}), applicability_context); };
         const auto dynamically_applicable = [&]()
         {
             if (!applicability_cache.dynamic_nullary)
@@ -288,8 +292,8 @@ private:
             ++out.statistics().num_rejected_rules;
     }
 
-    [[maybe_unused]] static bool ensure_novel_binding(const urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat>& binding,
-                                                      urd::Store<urd::set<urd::Store<urd::sequence<urd::index<formalism::Object>>, urd::flat>>>& set)
+    [[maybe_unused]] static bool ensure_novel_binding(const urd::Sequence<urd::index<formalism::Object>, urd::flat>& binding,
+                                                      urd::Set<urd::Sequence<urd::index<formalism::Object>, urd::flat>>& set)
     { return set.insert(binding).second; }
 
     template<typename Callback>
@@ -347,7 +351,7 @@ private:
                 },
                 terms[position]);
         };
-        const auto& committed = stratum().out().program().engine().assignment_sets.template get<F>().predicate.set(head.predicate().index());
+        const auto& committed = stratum().out().program().engine().assignment_sets.get(F {}).predicate.set(head.predicate().index());
         const auto first = object(0);
         if (terms.size() == 1)
             return committed[VertexAssignment(formalism::ParameterPosition(0), first)];
@@ -356,18 +360,14 @@ private:
 
     template<formalism::FactKind F>
     bool is_committed_nullary_head(formalism::AtomView<LiftedTag, F> head)
-    {
-        return head.terms().empty()
-               && !stratum().out().program().facts().fact_sets.template get<F>().predicate[ygg::uint_t(head.predicate().index().value)].empty();
-    }
+    { return head.terms().empty() && !stratum().out().program().facts().fact_sets.get(F {}).predicate[head.predicate().index().value].empty(); }
 
     /// Whether no binding of the rule can update a head: each is a committed fact without terms, which are final.
     bool has_only_committed_nullary_heads(formalism::RuleView<LiftedTag> rule)
     {
         auto result = committed_heads_are_final;
         boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
-            { result = result && std::ranges::all_of(rule.template heads<F>(), [&](auto head) { return is_committed_nullary_head(head); }); });
+            [&]<typename F>(F) { result = result && std::ranges::all_of(rule.heads(F {}), [&](auto head) { return is_committed_nullary_head(head); }); });
         return result;
     }
 
@@ -380,17 +380,17 @@ private:
         auto& ground_context = out.ground_context();
         auto& heads = out.head_bindings();
         heads.clear();
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        heads.for_each_tag(
+            [&](auto kind, auto& kind_heads)
             {
-                for (const auto head_atom : in.cws_rule().rule().template heads<F>())
+                for (const auto head_atom : in.cws_rule().rule().heads(kind))
                 {
                     if (committed_heads_are_final && is_known_committed_head(head_atom, ground_context))
                         continue;
                     const auto head = formalism::ground_row(head_atom, ground_context).first;
-                    if (committed_heads_are_final && contains(in.fact_sets().template get<F>(), head))
+                    if (committed_heads_are_final && contains(in.fact_sets().get(kind), head))
                         continue;
-                    heads.template get<F>().push_back(head);
+                    kind_heads.push_back(head);
                 }
             });
     }
@@ -439,11 +439,7 @@ private:
     {
         auto& in = wrctx.in();
         auto& out = wrctx.out();
-        auto input = make_rule_update_input(RuleInstance<LiftedTag> { in.cws_rule().rule(), out.ground_context() },
-                                            in.fact_sets(),
-                                            in.annotations(),
-                                            in.annotation_policy(),
-                                            in.cost_policy());
+        auto input = make_input(wrctx);
 
         ++out.statistics().num_generated_rules;
 
@@ -452,7 +448,7 @@ private:
         auto& applicability_cache = out.applicability_cache();
 
         const auto statically_applicable = [&]()
-        { return applicability_cache.static_nullary && is_applicable(conflicting_condition.template literals<formalism::StaticTag>(), applicability_context); };
+        { return applicability_cache.static_nullary && is_applicable(conflicting_condition.literals(formalism::StaticTag {}), applicability_context); };
 
         if (!statically_applicable())
         {
@@ -479,7 +475,7 @@ private:
         auto& rule_out = rctx.out();
         auto& kckp_algorithm = rule_out.kckp();
 #ifdef TYR_ENABLE_SEMI_NAIVE
-        // Before the edge deltas, as the retried bindings were: equal-cost witnesses keep their first derivation.
+        // Before the edge deltas: equal-cost witnesses keep their first derivation.
         if (!enumerate_all)
             generate_hyperedge_cliques(rctx);
 #endif
@@ -500,15 +496,14 @@ private:
     /// Edge anchors generate every clique with a delta vertex or edge. A new atom of hyperedge literal i generates
     /// the cliques without any, provided no literal before i has a new atom, so each binding is generated once,
     /// in the iteration it becomes applicable. The literals are ordered by kind (MutableTags), then by their order in the
-    /// condition. generate_general_case calls this before the edge anchors, the order in which the retried bindings were
-    /// processed, so that equal-cost witnesses keep their first derivation.
+    /// condition.
     void generate_hyperedge_cliques(RuleExecutionContext<AP, TP, CP>& rctx)
     {
         const auto& cws_rule = rctx.in().cws_rule();
         const auto hyperedge_condition = cws_rule.hyperedge_condition();
         auto& kckp_algorithm = rctx.out().kckp();
         auto num_literals = size_t { 0 };
-        boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F) { num_literals += hyperedge_condition.template literals<F>().size(); });
+        boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F) { num_literals += hyperedge_condition.literals(F {}).size(); });
         if (num_literals == 0 || kckp_algorithm.iteration() <= 1)
             return;
 
@@ -531,7 +526,7 @@ private:
                     constexpr auto f = boost::mp11::mp_find<MutableTags, F>::value;
                     if constexpr (g <= f)
                     {
-                        const auto literals = hyperedge_condition.template literals<G>();
+                        const auto literals = hyperedge_condition.literals(G {});
                         const auto end = (g < f) ? literals.size() : i;
                         for (size_t j = 0; j < end && !result; ++j)
                             result = is_applicable(literals[j], delta_context);
@@ -540,12 +535,11 @@ private:
             return result;
         };
 
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F tag)
+        anchors.for_each_tag(
+            [&](auto kind, const auto& kind_anchors)
             {
-                const auto& kind_anchors = anchors.template get<F>();
-                const auto& kind_delta = delta_fact_sets.template get<F>();
-                const auto num_kind_literals = hyperedge_condition.template literals<F>().size();
+                const auto& kind_delta = delta_fact_sets.get(kind);
+                const auto num_kind_literals = hyperedge_condition.literals(kind).size();
                 for (size_t i = 0; i < num_kind_literals; ++i)
                 {
                     for (const auto atom : rows(kind_delta, urd::resolve(kind_anchors.heads[i].predicate, *kind_delta.repository)))
@@ -560,7 +554,7 @@ private:
                                 if (goal_cutoff_stopped())
                                     return;
                                 create_general_binding(clique, graph, out.ground_context().binding());
-                                if (earlier_literal_has_new_atom(tag, i))
+                                if (earlier_literal_has_new_atom(kind, i))
                                     return;  // An earlier literal's new atom anchors this clique.
                                 process_binding(wrctx, true);
                             },
@@ -577,7 +571,7 @@ private:
                              const details::Literals<F>& literals,
                              size_t literal,
                              const auto& objects,
-                             urd::Store<urd::sequence<urd::data<vefr::kckp::Vertex>>>& vertices)
+                             urd::Sequence<urd::data<vefr::kckp::Vertex>>& vertices)
     {
         const auto terms = literals.terms[literal];
         for (const auto& term : terms)
@@ -594,7 +588,7 @@ private:
             const auto object = objects[first->position];
             if (!std::ranges::all_of(terms, [&](const details::Term& term) { return !at(term) || objects[term.position] == object; }))
                 return false;
-            const auto vertex = graph.vertex(parameter, ygg::uint_t(object.value));
+            const auto vertex = graph.vertex(parameter, object.value);
             if (!vertex)
                 return false;
             vertices.push_back(*vertex);
@@ -621,7 +615,7 @@ private:
 
         const auto program_stopwatch = ygg::StopwatchScope(program_out.statistics().parallel_time);
 
-        const auto process_rule = [&](auto&& rule_index)
+        for (const auto rule_index : active_rules)
         {
             // Numeric effects and state-dependent costs are non-idempotent as the numeric envelope evolves.
             const auto enumerate_all = rule_scheduler.requires_full_enumeration(rule_index);
@@ -631,11 +625,11 @@ private:
             const auto total_time = ygg::StopwatchScope(rule_out.statistics().total_time);
             ++rule_out.statistics().num_executions;
 
-            rctx.clear_iteration();  ///< Clear iteration before generate
+            rctx.clear_iteration();
             if (goal_cutoff_stopped())
-                return;
+                continue;
             if (has_only_committed_nullary_heads(rctx.in().cws_rule().rule()))
-                return;
+                continue;
 
             {
                 const auto initialize_time = ygg::StopwatchScope(rule_out.statistics().initialize_time);
@@ -643,17 +637,17 @@ private:
                 const auto wrctx = rctx.rule_worker_execution_context();
                 const auto& fact_sets = wrctx.in().fact_sets();
                 const auto nullary_condition = rctx.in().cws_rule().nullary_condition();
-                const auto static_nullary = is_applicable(nullary_condition.template literals<formalism::StaticTag>(), fact_sets);
+                const auto static_nullary = is_applicable(nullary_condition.literals(formalism::StaticTag {}), fact_sets);
                 const auto dynamic_nullary = static_nullary && is_dynamically_applicable(nullary_condition, fact_sets);
                 if (!dynamic_nullary && rctx.in().cws_rule().rule().body().arity() > 0)
                 {
                     // No binding is applicable while the nullary condition fails. Its atoms are listened to, so the rule
                     // runs again once it holds, and the reset graph then enumerates all cliques.
                     rule_out.kckp().reset();
-                    return;
+                    continue;
                 }
 
-                rctx.initialize();  ///< Initialize before generate
+                rctx.initialize();
 
                 rule_out.worker().solve.applicability_cache.static_nullary = static_nullary;
             }
@@ -663,37 +657,28 @@ private:
 
                 generate(rctx, enumerate_all);
             }
-        };
-
-        for (const auto rule_index : active_rules)
-            process_rule(rule_index);
+        }
     }
 
     /// Sequential phase: reduce worker annotations and bucket their already-canonical heads by cost.
-    bool
+    void
     reduce_worker_results(StratumExecutionContext<AP, TP, CP>& ctx, CostBuckets& cost_buckets, PendingPredicateAchieverFamily<LiftedTag>& pending_achievers)
     {
         auto& program_out = ctx.out().program();
         auto& annotation_policy = program_out.annotation_policy();
         const auto facts = FactSets { m_ctx->in().facts().fact_sets, program_out.facts().fact_sets };
-        auto annotation_improved = false;
 
         for (const auto rule_index : ctx.out().scheduler().rules().active_rules())
         {
-            const auto i = ygg::uint_t(rule_index.value);
-            const auto& ws_rule = program_out.engine().rules[i];
-
-            {
-                reduce_predicate_head_updates(ws_rule->worker.iteration.head_updates,
-                                              annotation_policy,
-                                              facts,
-                                              program_out.delta_annotations(),
-                                              program_out.annotations(),
-                                              cost_buckets,
-                                              pending_achievers);
-            }
+            const auto& ws_rule = program_out.engine().rules[rule_index.value];
+            reduce_predicate_head_updates(ws_rule->worker.iteration.head_updates,
+                                          annotation_policy,
+                                          facts,
+                                          program_out.delta_annotations(),
+                                          program_out.annotations(),
+                                          cost_buckets,
+                                          pending_achievers);
         }
-        return annotation_improved;
     }
 
     StratumExecutionContext<AP, TP, CP>& stratum()
@@ -713,7 +698,7 @@ private:
     MutableFamily<GoalPositions> m_goal_positions;
     size_t m_num_goal_atoms = 0;
     /// The positions of the goal atoms whose cost is final.
-    urd::Store<urd::set<size_t>, urd::dense> m_goal_final;
+    urd::Set<size_t, urd::dense> m_goal_final;
 };
 
 template void compute_model(ProgramExecutionContext<LiftedTag, NoAnnotationPolicy, NoTerminationPolicy>& ctx);

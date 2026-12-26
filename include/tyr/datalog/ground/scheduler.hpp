@@ -81,12 +81,12 @@ public:
         m_rules.resize(num_slots);
         for (const auto rule : rules)
         {
-            const auto rule_index = static_cast<ygg::uint_t>(rule.index().value);
+            const auto rule_index = rule.index().value;
             m_rules[rule_index] = rule;
             const auto body = rule.body();
             const auto numeric_constraints = body.numeric_constraints().size();
             auto num_literals = size_t { 0 };
-            boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F) { num_literals += body.template literals<F>().size(); });
+            boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F) { num_literals += body.literals(F {}).size(); });
             m_conditions[rule_index] = static_cast<ygg::uint_t>(num_literals + numeric_constraints);
             if (numeric_constraints != 0)
                 m_numeric_rules.push_back(rule);
@@ -97,12 +97,12 @@ public:
         for (ygg::uint_t stratum = 0; stratum < strata.data.size(); ++stratum)
             for (const auto rule_index : strata.data[stratum])
             {
-                const auto rule = m_rules[static_cast<ygg::uint_t>(rule_index.value)];
+                const auto rule = m_rules[rule_index.value];
                 auto has_negative_literal = false;
                 boost::mp11::mp_for_each<MutableTags>(
                     [&]<typename F>(F)
                     {
-                        for (const auto literal : rule.body().template literals<F>())
+                        for (const auto literal : rule.body().literals(F {}))
                             has_negative_literal = has_negative_literal || !literal.polarity();
                     });
                 if (has_negative_literal)
@@ -122,7 +122,7 @@ public:
             m_states[rule_index].support = start;
         }
         for (const auto rule : m_numeric_rules)
-            m_states[static_cast<ygg::uint_t>(rule.index().value)].numeric_constraint_satisfied.clear();
+            m_states[rule.index().value].numeric_constraint_satisfied.clear();
         m_ready.clear();
         for (const auto rule : m_unconditional_rules)
             m_ready.insert(rule.index());
@@ -143,7 +143,7 @@ public:
     template<typename Aggregate>
     void satisfy(formalism::RuleView<GroundTag> rule, Cost cost, const Aggregate& aggregate)
     {
-        auto& state = m_states[static_cast<ygg::uint_t>(rule.index().value)];
+        auto& state = m_states[rule.index().value];
         assert(state.unsatisfied_count > 0);
         state.support = aggregate(state.support, cost);
         if (--state.unsatisfied_count == 0)
@@ -156,11 +156,10 @@ public:
     auto& ready() noexcept { return m_ready; }
 
     /// The rule of an index of the program.
-    [[nodiscard]] formalism::RuleView<GroundTag> rule(urd::index<formalism::Rule<GroundTag>> index) const noexcept
-    { return m_rules[static_cast<ygg::uint_t>(index.value)]; }
+    [[nodiscard]] formalism::RuleView<GroundTag> rule(urd::index<formalism::Rule<GroundTag>> index) const noexcept { return m_rules[index.value]; }
 
     /// The cost a ready rule fires with: the aggregate of its conditions' costs.
-    [[nodiscard]] Cost support(formalism::RuleView<GroundTag> rule) const noexcept { return m_states[static_cast<ygg::uint_t>(rule.index().value)].support; }
+    [[nodiscard]] Cost support(formalism::RuleView<GroundTag> rule) const noexcept { return m_states[rule.index().value].support; }
 
     template<AnnotationPolicyConcept AP, TerminationPolicyConcept TP, RuleCostPolicyConcept CP>
     void begin_stratum(ProgramExecutionContext<GroundTag, AP, TP, CP>& ctx);
@@ -170,7 +169,7 @@ public:
     {
     }
 
-    void finish_iteration(SchedulerIterationTrigger) noexcept {}
+    void finish_iteration() noexcept {}
 
     template<AnnotationPolicyConcept AP, TerminationPolicyConcept TP, RuleCostPolicyConcept CP>
     void notify_generated(const CostBuckets::Bucket& bucket, ProgramExecutionContext<GroundTag, AP, TP, CP>& ctx);
@@ -193,19 +192,19 @@ private:
     template<formalism::FactKind F, AnnotationPolicyConcept AP, TerminationPolicyConcept TP, RuleCostPolicyConcept CP>
     void notify_predicate_generated_for(formalism::PredicateRowKey<F> fact, ProgramExecutionContext<GroundTag, AP, TP, CP>& ctx);
 
-    using Rules = urd::Store<urd::sequence<formalism::RuleView<GroundTag>>>;
+    using Rules = urd::Sequence<formalism::RuleView<GroundTag>>;
     /// Rule indices, iterated in their order (a dense set, cleared by the words it touched).
-    using RuleIndices = urd::Store<urd::set<urd::index<formalism::Rule<GroundTag>>>, urd::dense, urd::sorted, urd::proportional_clear>;
+    using RuleIndices = urd::Set<urd::index<formalism::Rule<GroundTag>>, urd::dense, urd::sorted, urd::proportional_clear>;
 
     formalism::ProgramView<GroundTag> m_program;
     RuleStates m_states;
     /// By rule: the number of its conditions, fluent and derived literals and numeric constraints.
-    urd::Store<urd::sequence<ygg::uint_t>> m_conditions;
+    urd::Sequence<ygg::uint_t> m_conditions;
     Rules m_unconditional_rules;
     Rules m_numeric_rules;
     /// By stratum: its rules with negative literals. A negative literal reads a relation of a lower stratum, final when
     /// the stratum begins: it is satisfied then or never.
-    urd::Store<urd::sequence<Rules>> m_negative_rules;
+    urd::Sequence<Rules> m_negative_rules;
     std::size_t m_stratum = 0;
     std::size_t m_next_stratum = 0;
     /// By rule index: its rule.

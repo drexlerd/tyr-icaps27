@@ -24,20 +24,20 @@ namespace urd
 /// the initial state: fluent literals (added or deleted) and fluent function term values. An effect whose outcomes'
 /// probabilities sum below 1 has an outcome setting nothing for the rest.
 template<>
-struct data<::tyr::formalism::InitialOutcome>
+struct data<::tyr::formalism::InitialOutcome> : urd::move_only
 {
     urd::key<::tyr::formalism::InitialOutcome> index;
     ygg::uint_t choice = 0;
     ygg::float_t probability = 1;
-    urd::Store<urd::sequence<urd::data<::tyr::formalism::Literal<::tyr::GroundTag, ::tyr::formalism::FluentTag>>>, urd::flat> literals;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::FunctionTermValue<::tyr::GroundTag, ::tyr::formalism::FluentTag>>>, urd::flat> fterm_values;
+    urd::Sequence<urd::data<::tyr::formalism::Literal<::tyr::GroundTag, ::tyr::formalism::FluentTag>>, urd::flat> literals;
+    urd::Sequence<urd::index<::tyr::formalism::FunctionTermValue<::tyr::GroundTag, ::tyr::formalism::FluentTag>>, urd::flat> fterm_values;
 
     data() = default;
 
     data(ygg::uint_t choice_,
          ygg::float_t probability_,
-         urd::Store<urd::sequence<urd::data<::tyr::formalism::Literal<::tyr::GroundTag, ::tyr::formalism::FluentTag>>>, urd::flat> literals_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::FunctionTermValue<::tyr::GroundTag, ::tyr::formalism::FluentTag>>>, urd::flat> fterm_values_) :
+         urd::Sequence<urd::data<::tyr::formalism::Literal<::tyr::GroundTag, ::tyr::formalism::FluentTag>>, urd::flat> literals_,
+         urd::Sequence<urd::index<::tyr::formalism::FunctionTermValue<::tyr::GroundTag, ::tyr::formalism::FluentTag>>, urd::flat> fterm_values_) :
         index(),
         choice(choice_),
         probability(probability_),
@@ -45,12 +45,6 @@ struct data<::tyr::formalism::InitialOutcome>
         fterm_values(std::move(fterm_values_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"choice", &data::choice>,
                                urd::field<"probability", &data::probability>,

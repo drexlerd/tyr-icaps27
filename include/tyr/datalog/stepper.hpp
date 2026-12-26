@@ -54,7 +54,7 @@ public:
 
         const auto fact_sets = FactSets { const_workspace.facts.fact_sets, workspace.facts.fact_sets };
         const auto nullary_condition = const_rule->nullary_condition();
-        if (!is_applicable(nullary_condition.template literals<formalism::StaticTag>(), fact_sets) || !is_dynamically_applicable(nullary_condition, fact_sets))
+        if (!is_applicable(nullary_condition.literals(formalism::StaticTag {}), fact_sets) || !is_dynamically_applicable(nullary_condition, fact_sets))
             return;
 
         auto& common = rule_workspace->common;
@@ -121,7 +121,7 @@ private:
     Rule rule_of(formalism::RuleView<LiftedTag> rule)
     {
         auto& workspace = *m_workspace;
-        const auto i = static_cast<ygg::uint_t>(rule.index().value);
+        const auto i = rule.index().value;
         const auto& const_rule = workspace.const_workspace->engine.rules[i];
         auto& rule_workspace = workspace.engine.rules[i];
         if (!const_rule || !rule_workspace)
@@ -136,7 +136,7 @@ private:
         m_seed.clear();
         for (ygg::uint_t partition = 0; partition < prefix.size(); ++partition)
         {
-            const auto vertex = graph.vertex(partition, static_cast<ygg::uint_t>(prefix[partition].value));
+            const auto vertex = graph.vertex(partition, prefix[partition].value);
             // The object violates a unary static literal of the rule (one the seeding rule need not have, such as one of
             // an effect condition on an action variable): no binding extends the prefix.
             if (!vertex)
@@ -147,7 +147,7 @@ private:
     }
 
     ProgramWorkspace<LiftedTag, AP, TP, CP>* m_workspace;
-    urd::Store<urd::sequence<urd::data<vefr::kckp::Vertex>>> m_seed;
+    urd::Sequence<urd::data<vefr::kckp::Vertex>> m_seed;
 };
 
 template<AnnotationPolicyConcept AP, TerminationPolicyConcept TP, RuleCostPolicyConcept CP>

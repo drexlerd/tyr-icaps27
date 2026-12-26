@@ -31,12 +31,12 @@ template<typename C>
 struct builder<::tyr::planning::FactStorage<::tyr::GroundTag>, C>
 {
     urd::key<::tyr::planning::FactStorage<::tyr::GroundTag>> index;
-    urd::Store<urd::sequence<ygg::uint_t>> values;
+    urd::Sequence<ygg::uint_t> values;
 
     void set(urd::data<::tyr::formalism::FDRFact<::tyr::formalism::FluentTag>> fact)
     {
-        assert(static_cast<ygg::uint_t>(fact.variable.value) < values.size());
-        values[static_cast<ygg::uint_t>(fact.variable.value)] = fact.value.value;
+        assert(fact.variable.value < values.size());
+        values[fact.variable.value] = fact.value.value;
     }
 
     void resize(size_t size) { values.resize(size, 0); }

@@ -45,10 +45,10 @@ using GeneralSuccessorRef = std::variant<SuccessorBuilder<DeterministicTag, Kind
 template<TaskKind Kind>
 struct GeneralSuccessors
 {
-    urd::Store<urd::sequence<OwnedSuccessorBuilderView<DeterministicTag, Kind>>> deterministic;
-    urd::Store<urd::sequence<OwnedSuccessorBuilderView<NondeterministicTag, Kind>>> nondeterministic;
-    urd::Store<urd::sequence<OwnedSuccessorBuilderView<ProbabilisticTag, Kind>>> probabilistic;
-    urd::Store<urd::sequence<OwnedSuccessorBuilderView<GeneralTag, Kind>>> general;
+    urd::Sequence<OwnedSuccessorBuilderView<DeterministicTag, Kind>> deterministic;
+    urd::Sequence<OwnedSuccessorBuilderView<NondeterministicTag, Kind>> nondeterministic;
+    urd::Sequence<OwnedSuccessorBuilderView<ProbabilisticTag, Kind>> probabilistic;
+    urd::Sequence<OwnedSuccessorBuilderView<GeneralTag, Kind>> general;
 };
 
 /// A callback over the general environment's successors: a SuccessorVisitor of each kind.
@@ -68,6 +68,9 @@ public:
     /// Over the three services, each kept alive. Throws std::invalid_argument, naming the environment and the feature,
     /// unless the environment gives the task its exact successors (supports), or where the services are not of one task.
     Environment(SuccessorGeneratorPtr<Kind> successor_generator, StateRepositoryPtr<Kind> state_repository, AxiomEvaluatorPtr<Kind> axiom_evaluator);
+
+    /// Over services of its own, made for `task`.
+    explicit Environment(const TaskPtr<Kind>& task);
 
     /// Every step at once: the successors of `node` (of the repository) that can happen, kept, each in the list of its
     /// kind, their states closed under the axioms. With `insert` (the default) the states are registered; without, they

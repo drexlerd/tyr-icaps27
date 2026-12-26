@@ -23,20 +23,14 @@ namespace urd
 /// origin and the open actions' starts); the others are implied (TemporalNetwork::distance). Interned: the networks of
 /// many states share their equal rows.
 template<>
-struct data<::tyr::planning::TemporalNetworkRow>
+struct data<::tyr::planning::TemporalNetworkRow> : urd::move_only
 {
     urd::key<::tyr::planning::TemporalNetworkRow> index;
-    urd::Store<urd::sequence<::tyr::formalism::Bound>, urd::flat> bounds;
+    urd::Sequence<::tyr::formalism::Bound, urd::flat> bounds;
 
     data() = default;
 
-    explicit data(urd::Store<urd::sequence<::tyr::formalism::Bound>, urd::flat> bounds_) : index(), bounds(std::move(bounds_)) {}
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
+    explicit data(urd::Sequence<::tyr::formalism::Bound, urd::flat> bounds_) : index(), bounds(std::move(bounds_)) {}
 
     using fields = urd::Fields<urd::field<"bounds", &data::bounds>>;
 

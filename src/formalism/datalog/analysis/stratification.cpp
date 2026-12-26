@@ -52,14 +52,13 @@ struct RelationVertexMap
     size_t num_derived_predicates;
     size_t num_functions;
 
-    [[nodiscard]] ygg::uint_t vertex(urd::index<formalism::Predicate<formalism::FluentTag>> predicate) const
-    { return static_cast<ygg::uint_t>(predicate.value); }
+    [[nodiscard]] ygg::uint_t vertex(urd::index<formalism::Predicate<formalism::FluentTag>> predicate) const { return predicate.value; }
 
     [[nodiscard]] ygg::uint_t vertex(urd::index<formalism::Predicate<formalism::DerivedTag>> predicate) const
-    { return static_cast<ygg::uint_t>(num_fluent_predicates + static_cast<ygg::uint_t>(predicate.value)); }
+    { return static_cast<ygg::uint_t>(num_fluent_predicates + predicate.value); }
 
     [[nodiscard]] ygg::uint_t vertex(urd::index<formalism::Function<formalism::FluentTag>> function) const
-    { return static_cast<ygg::uint_t>(num_fluent_predicates + num_derived_predicates + static_cast<ygg::uint_t>(function.value)); }
+    { return static_cast<ygg::uint_t>(num_fluent_predicates + num_derived_predicates + function.value); }
 
     [[nodiscard]] size_t size() const { return num_fluent_predicates + num_derived_predicates + num_functions; }
 };
@@ -75,12 +74,12 @@ void add_body_dependencies(formalism::RuleView<Kind> rule, ygg::uint_t head_vert
         ep.kind = literal.polarity() ? stratification::EdgeKind::NonStrict : stratification::EdgeKind::Strict;
         boost::add_edge(body_vertex, head_vertex, ep, graph);
     };
-    for (const auto literal : rule.body().template literals<formalism::FluentTag>())
+    for (const auto literal : rule.body().literals(formalism::FluentTag {}))
         add_literal_dependency(literal);
-    for (const auto literal : rule.body().template literals<formalism::DerivedTag>())
+    for (const auto literal : rule.body().literals(formalism::DerivedTag {}))
         add_literal_dependency(literal);
 
-    auto reads = urd::Store<urd::set<formalism::FunctionTermView<Kind, formalism::FluentTag>>> {};
+    auto reads = urd::Set<formalism::FunctionTermView<Kind, formalism::FluentTag>> {};
     for (const auto constraint : rule.body().numeric_constraints())
         formalism::collect_fterms(constraint, reads);
     for (const auto term : reads)
@@ -105,8 +104,8 @@ void add_rule_dependencies(formalism::ProgramView<Kind> program, const RelationV
 template<TaskKind Kind>
 void bucket_rules_by_stratum(formalism::ProgramView<Kind> program,
                              const RelationVertexMap& vertices,
-                             const urd::Store<urd::sequence<ygg::uint_t>>& relation_stratum,
-                             urd::Store<urd::sequence<RuleStratum<Kind>>>& buckets)
+                             const urd::Sequence<ygg::uint_t>& relation_stratum,
+                             urd::Sequence<RuleStratum<Kind>>& buckets)
 {
     for (const auto rule : program.rules())
     {
@@ -142,9 +141,9 @@ template<TaskKind Kind>
 RuleStrata<Kind> compute_rule_stratification(formalism::ProgramView<Kind> program)
 {
     const auto vertices = RelationVertexMap {
-        program.template predicates<formalism::FluentTag>().size(),
-        program.template predicates<formalism::DerivedTag>().size(),
-        program.template functions<formalism::FluentTag>().size(),
+        program.predicates(formalism::FluentTag {}).size(),
+        program.predicates(formalism::DerivedTag {}).size(),
+        program.functions(formalism::FluentTag {}).size(),
     };
 
     // 1) dependency graph
@@ -160,7 +159,7 @@ RuleStrata<Kind> compute_rule_stratification(formalism::ProgramView<Kind> progra
     const auto comp_stratum = stratification::compute_component_strata(dag);
 
     // 5) Assign each fluent predicate/function relation to a stratum.
-    auto relation_stratum = urd::Store<urd::sequence<ygg::uint_t>>(vertices.size(), 0);
+    auto relation_stratum = urd::Sequence<ygg::uint_t>(vertices.size(), 0);
     for (ygg::uint_t i = 0; i < vertices.size(); ++i)
         relation_stratum[i] = comp_stratum[comp[i]];
 
@@ -169,7 +168,7 @@ RuleStrata<Kind> compute_rule_stratification(formalism::ProgramView<Kind> progra
     for (auto s : comp_stratum)
         max_s = std::max(max_s, s);
 
-    auto buckets = urd::Store<urd::sequence<RuleStratum<Kind>>>(max_s + 1);
+    auto buckets = urd::Sequence<RuleStratum<Kind>>(max_s + 1);
     bucket_rules_by_stratum(program, vertices, relation_stratum, buckets);
 
     auto out = RuleStrata<Kind> {};

@@ -3,6 +3,7 @@
 
 #include "tyr/planning/programs/lifted/ground.hpp"
 
+#include "../../../formalism/append_condition.hpp"
 #include "../common.hpp"
 #include "map_action.hpp"
 #include "tyr/formalism/atom_view.hpp"
@@ -41,6 +42,7 @@
 #include "tyr/formalism/variable_view.hpp"
 
 #include <algorithm>
+#include <concepts>
 #include <optional>
 #include <urd/elements/clone.hpp>
 #include <urd/repr/values/unordered_flat_set.hpp>
@@ -60,21 +62,15 @@ namespace
  * e :- App_ci_pre                     forall i=1,...,n forall e in ci_eff
  */
 
-void append_from_condition(formalism::ConjunctiveConditionView<LiftedTag> cond,
-                           urd::builder<formalism::ConjunctiveCondition<LiftedTag>, formalism::Repository>& conj_cond,
-                           formalism::Builder& builder)
+/// Appends the literals of the source that are monotonic: the static ones, negated ones too, and the positive others.
+void append_monotonic_literals(formalism::ConditionBuilder& condition, formalism::ConjunctiveConditionView<LiftedTag> source, formalism::Builder& builder)
 {
-    // Keep negated static atoms because they are monotonic
-    for (const auto literal : cond.template literals<formalism::StaticTag>())
-        urd::append(urd::builder_of(conj_cond.static_literals, builder).elements, urd::record(literal));
-    for (const auto literal : cond.template literals<formalism::FluentTag>())
-        if (literal.polarity())
-            urd::append(urd::builder_of(conj_cond.fluent_literals, builder).elements, urd::record(literal));
-
-    for (const auto literal : cond.template literals<formalism::DerivedTag>())
-        if (literal.polarity())
-            urd::append(urd::builder_of(conj_cond.derived_literals, builder).elements, urd::record(literal));
-};
+    formalism::append_literals(
+        condition,
+        source,
+        []<formalism::FactKind F>(formalism::LiteralView<LiftedTag, F> literal) { return std::same_as<F, formalism::StaticTag> || literal.polarity(); },
+        builder);
+}
 
 auto create_applicability_literal(formalism::ActionVariantView<LiftedTag> action,
                                   formalism::GroundingContext<formalism::Builder, formalism::Repository>& context)
@@ -88,7 +84,7 @@ auto create_applicability_rule(formalism::ActionVariantView<LiftedTag> action, f
     auto conj_cond = formalism::checkout<formalism::ConjunctiveCondition<LiftedTag>>(context.builder());
 
     urd::extend(conj_cond->variables, formalism::variables_of(action));
-    append_from_condition(formalism::condition_of(action), *conj_cond, context.builder());
+    append_monotonic_literals(*conj_cond, formalism::condition_of(action), context.builder());
 
     const auto new_conj_cond = context.destination().insert(*conj_cond, context.builder()).first;
 
@@ -110,7 +106,7 @@ auto create_applicability_rule(formalism::AxiomView<LiftedTag> axiom, formalism:
     auto conj_cond = formalism::checkout<formalism::ConjunctiveCondition<LiftedTag>>(context.builder());
 
     urd::extend(conj_cond->variables, axiom.variables());
-    append_from_condition(axiom.body(), *conj_cond, context.builder());
+    append_monotonic_literals(*conj_cond, axiom.body(), context.builder());
 
     const auto new_conj_cond = context.destination().insert(*conj_cond, context.builder()).first;
 
@@ -132,12 +128,12 @@ auto create_ground_cond_effect_rule(formalism::ActionVariantView<LiftedTag> acti
     auto conj_cond = formalism::checkout<formalism::ConjunctiveCondition<LiftedTag>>(context.builder());
 
     urd::extend(conj_cond->variables, formalism::variables_of(action));
-    for (const auto literal : formalism::condition_of(action).literals<formalism::StaticTag>())
+    for (const auto literal : formalism::condition_of(action).literals(formalism::StaticTag {}))
         urd::append(urd::builder_of(conj_cond->static_literals, context.builder()).elements, urd::record(literal));
     urd::append(urd::builder_of(conj_cond->derived_literals, context.builder()).elements, create_applicability_literal(action, context));
 
     urd::extend(conj_cond->variables, cond_eff.variables());
-    append_from_condition(cond_eff.condition(), *conj_cond, context.builder());
+    append_monotonic_literals(*conj_cond, cond_eff.condition(), context.builder());
 
     const auto new_conj_cond = context.destination().insert(*conj_cond, context.builder()).first;
 
@@ -160,7 +156,7 @@ auto create_effect_rule(formalism::AxiomView<LiftedTag> axiom,
     auto conj_cond = formalism::checkout<formalism::ConjunctiveCondition<LiftedTag>>(context.builder());
 
     urd::extend(conj_cond->variables, axiom.variables());
-    for (const auto literal : axiom.body().literals<formalism::StaticTag>())
+    for (const auto literal : axiom.body().literals(formalism::StaticTag {}))
         urd::append(urd::builder_of(conj_cond->static_literals, context.builder()).elements, urd::record(literal));
     urd::append(urd::builder_of(conj_cond->derived_literals, context.builder()).elements, create_applicability_literal(axiom, context));
 
@@ -189,7 +185,7 @@ void translate_action_to_ground_rules(formalism::ActionVariantView<LiftedTag> ac
     // A rule per effect the action may apply, those of every outcome of its choices too (reachability over all outcomes),
     // each once (outcomes may share an effect): one with variables or a condition, or a timed one, is mapped, the others
     // derive their adds only.
-    auto rules = urd::Store<urd::map<formalism::ConditionalEffectView<LiftedTag>, formalism::RuleView<LiftedTag>>> {};
+    auto rules = urd::Map<formalism::ConditionalEffectView<LiftedTag>, formalism::RuleView<LiftedTag>> {};
     const auto rule_of = [&](formalism::ConditionalEffectView<LiftedTag> cond_eff) -> formalism::RuleView<LiftedTag>
     {
         if (const auto it = rules.find(cond_eff); it != rules.end())
@@ -256,7 +252,7 @@ static auto create_ground_datalog_program(const formalism::PlanningTask<LiftedTa
                                           MappingActions& actions,
                                           GroundTaskProgram::AppPredicateToAxiomMapping& predicate_to_axioms)
 {
-    const auto task = planning_task.task();
+    const formalism::TaskView<LiftedTag> task = planning_task.view();
     auto repository = ygg::formalism::layer_over(planning_task.repository());
     auto program = create_ground_program(task, actions, predicate_to_axioms, *repository);
     return datalog::Program<LiftedTag>(program, std::move(repository));

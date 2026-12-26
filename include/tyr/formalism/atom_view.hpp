@@ -24,13 +24,9 @@ namespace urd
 template<::tyr::TaskKind T, ::tyr::formalism::FactKind F, typename V>
 struct view_mixin<::tyr::formalism::Atom<T, F>, V>
 {
-private:
-    [[nodiscard]] const V& self() const noexcept { return static_cast<const V&>(*this); }
-
-public:
     auto parameters() const noexcept
         requires std::same_as<T, ::tyr::LiftedTag>
-    { return self().template member<&urd::record_of<V>::parameters>(); }
+    { return member<&record_of<V>::parameters>(*this); }
 
     auto predicate() const noexcept
     {
@@ -40,22 +36,27 @@ public:
         }
         else
         {
-            return self().template member<&urd::record_of<V>::predicate>();
+            return member<&record_of<V>::predicate>(*this);
         }
     }
 
     auto terms() const noexcept
         requires std::same_as<T, ::tyr::LiftedTag>
-    { return self().template member<&urd::record_of<V>::terms>(); }
+    { return member<&record_of<V>::terms>(*this); }
 
     auto row() const noexcept
         requires std::same_as<T, ::tyr::GroundTag>
-    { return self().template member<&urd::record_of<V>::row>(); }
+    { return member<&record_of<V>::row>(*this); }
+
+    /// Its objects, by the predicate's parameters.
+    auto objects() const
+        requires std::same_as<T, ::tyr::GroundTag>
+    { return row().objects(); }
 
     static constexpr auto functions() noexcept
     {
         if constexpr (std::same_as<T, ::tyr::GroundTag>)
-            return urd::Functions<urd::function<"predicate", &view_mixin::predicate>> {};
+            return urd::Functions<urd::function<"predicate", &view_mixin::predicate>, urd::function<"objects", &view_mixin::objects>> {};
         else
             return urd::Functions<> {};
     }

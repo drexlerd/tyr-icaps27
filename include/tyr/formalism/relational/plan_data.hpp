@@ -41,28 +41,22 @@ struct ColumnSlice : ygg::UnsignedInteger<ColumnSlice>
 
 /// Keeps the input's columns in the order of `positions` (each an input column, once).
 template<>
-struct urd::data<tyr::formalism::relational::ProjectionPlan>
+struct urd::data<tyr::formalism::relational::ProjectionPlan> : urd::move_only
 {
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> input_columns;
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns;
-    urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> positions;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> input_columns;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns;
+    urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> positions;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> input_columns_,
-         urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns_,
-         urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> positions_) :
+    data(urd::Sequence<ygg::ColumnLayout, urd::flat> input_columns_,
+         urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns_,
+         urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> positions_) :
         input_columns(std::move(input_columns_)),
         output_columns(std::move(output_columns_)),
         positions(std::move(positions_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"input_columns", &data::input_columns>,
                                urd::field<"output_columns", &data::output_columns>,
@@ -72,23 +66,23 @@ struct urd::data<tyr::formalism::relational::ProjectionPlan>
 /// Natural join (and semijoin, antijoin) keys and payload: common labels must have the same type. The output is the left
 /// columns followed by the right-only ones. The smaller hash-build side is selected from current input sizes at runtime.
 template<>
-struct urd::data<tyr::formalism::relational::JoinPlan>
+struct urd::data<tyr::formalism::relational::JoinPlan> : urd::move_only
 {
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> left_columns;
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> right_columns;
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns;
-    urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> left_keys;
-    urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> right_keys;
-    urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> right_payload;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> left_columns;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> right_columns;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns;
+    urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> left_keys;
+    urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> right_keys;
+    urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> right_payload;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> left_columns_,
-         urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> right_columns_,
-         urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns_,
-         urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> left_keys_,
-         urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> right_keys_,
-         urd::Store<urd::sequence<tyr::formalism::relational::ColumnSlice>, urd::flat> right_payload_) :
+    data(urd::Sequence<ygg::ColumnLayout, urd::flat> left_columns_,
+         urd::Sequence<ygg::ColumnLayout, urd::flat> right_columns_,
+         urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns_,
+         urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> left_keys_,
+         urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> right_keys_,
+         urd::Sequence<tyr::formalism::relational::ColumnSlice, urd::flat> right_payload_) :
         left_columns(std::move(left_columns_)),
         right_columns(std::move(right_columns_)),
         output_columns(std::move(output_columns_)),
@@ -97,12 +91,6 @@ struct urd::data<tyr::formalism::relational::JoinPlan>
         right_payload(std::move(right_payload_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"left_columns", &data::left_columns>,
                                urd::field<"right_columns", &data::right_columns>,
@@ -114,47 +102,35 @@ struct urd::data<tyr::formalism::relational::JoinPlan>
 
 /// Union and difference: both inputs have the same columns in the same order (project one first to align them).
 template<>
-struct urd::data<tyr::formalism::relational::SetPlan>
+struct urd::data<tyr::formalism::relational::SetPlan> : urd::move_only
 {
     /// The columns of both inputs and of the output.
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns;
 
     data() = default;
 
-    explicit data(urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns_) : output_columns(std::move(output_columns_)) {}
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
+    explicit data(urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns_) : output_columns(std::move(output_columns_)) {}
 
     using fields = urd::Fields<urd::field<"output_columns", &data::output_columns>>;
 };
 
 /// The rows whose columns at `left_position` and `right_position` (of the same type) hold equal values.
 template<>
-struct urd::data<tyr::formalism::relational::SelectEqualPlan>
+struct urd::data<tyr::formalism::relational::SelectEqualPlan> : urd::move_only
 {
     /// The columns of the input and of the output.
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns;
     size_t left_position = 0;
     size_t right_position = 0;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns_, size_t left_position_, size_t right_position_) :
+    data(urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns_, size_t left_position_, size_t right_position_) :
         output_columns(std::move(output_columns_)),
         left_position(left_position_),
         right_position(right_position_)
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"output_columns", &data::output_columns>,
                                urd::field<"left_position", &data::left_position>,
@@ -163,27 +139,21 @@ struct urd::data<tyr::formalism::relational::SelectEqualPlan>
 
 /// The rows whose column at `position` holds `value` (canonical, encode_value) of the column's type.
 template<>
-struct urd::data<tyr::formalism::relational::SelectValuePlan>
+struct urd::data<tyr::formalism::relational::SelectValuePlan> : urd::move_only
 {
     /// The columns of the input and of the output.
-    urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns;
+    urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns;
     size_t position = 0;
     ygg::Value value = 0;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<ygg::ColumnLayout>, urd::flat> output_columns_, size_t position_, ygg::Value value_) :
+    data(urd::Sequence<ygg::ColumnLayout, urd::flat> output_columns_, size_t position_, ygg::Value value_) :
         output_columns(std::move(output_columns_)),
         position(position_),
         value(value_)
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"output_columns", &data::output_columns>, urd::field<"position", &data::position>, urd::field<"value", &data::value>>;
 };

@@ -11,7 +11,6 @@
 #include "tyr/formalism/datalog/declarations.hpp"
 #include "tyr/formalism/declarations.hpp"
 
-#include <boost/mp11.hpp>
 #include <concepts>
 #include <cstddef>
 #include <optional>
@@ -97,14 +96,14 @@ class MinCostAnnotationWithAchieversPolicy : public MinCostAnnotationPolicy<Aggr
     using PredicateWitness = WitnessAnnotation<Kind>;
 
 public:
-    using Achievers = urd::Store<urd::sequence<PredicateWitness>>;
+    using Achievers = urd::Sequence<PredicateWitness>;
 
     static constexpr bool records_propositional_achievers = true;
 
     /// Sized for the predicates of each mutable kind of the program.
     void initialize(formalism::ProgramView<Kind> program)
     {
-        boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F) { m_achievers.template get<F>().initialize(program.template predicates<F>().size()); });
+        m_achievers.for_each_tag([&](auto kind, auto& achievers) { achievers.initialize(program.predicates(kind).size()); });
     }
 
     void clear_achievers() noexcept;
@@ -119,7 +118,7 @@ private:
     struct IndexedAchievers
     {
         Achievers achievers;
-        urd::Store<urd::map<RuleKey<Kind>, size_t>> indices;
+        urd::Map<RuleKey<Kind>, size_t> indices;
     };
 
     template<typename F>

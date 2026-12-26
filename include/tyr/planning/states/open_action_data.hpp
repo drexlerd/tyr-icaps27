@@ -25,14 +25,14 @@ namespace urd
 /// enabled, and what it protects until it ends: the FDR variables its over-all condition reads (every one, for a derived
 /// condition), which a later writer comes epsilon after its start. Its timeline holds its key (timeline_data.hpp).
 template<>
-struct data<::tyr::planning::OpenAction>
+struct data<::tyr::planning::OpenAction> : urd::move_only
 {
     urd::key<::tyr::planning::OpenAction> index;
     ::tyr::planning::ActionRowKey action;
     ::tyr::planning::Timepoint start;
     ::tyr::formalism::Interval duration;
-    urd::Store<urd::sequence<urd::key<::tyr::planning::EnabledEffect>>, urd::flat> enabled;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::FDRVariable<::tyr::formalism::FluentTag>>>, urd::flat> over_all;
+    urd::Sequence<urd::key<::tyr::planning::EnabledEffect>, urd::flat> enabled;
+    urd::Sequence<urd::index<::tyr::formalism::FDRVariable<::tyr::formalism::FluentTag>>, urd::flat> over_all;
     bool protects_every = false;
 
     data() = default;
@@ -40,8 +40,8 @@ struct data<::tyr::planning::OpenAction>
     data(::tyr::planning::ActionRowKey action_,
          ::tyr::planning::Timepoint start_,
          ::tyr::formalism::Interval duration_,
-         urd::Store<urd::sequence<urd::key<::tyr::planning::EnabledEffect>>, urd::flat> enabled_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::FDRVariable<::tyr::formalism::FluentTag>>>, urd::flat> over_all_,
+         urd::Sequence<urd::key<::tyr::planning::EnabledEffect>, urd::flat> enabled_,
+         urd::Sequence<urd::index<::tyr::formalism::FDRVariable<::tyr::formalism::FluentTag>>, urd::flat> over_all_,
          bool protects_every_) :
         index(),
         action(action_),
@@ -52,12 +52,6 @@ struct data<::tyr::planning::OpenAction>
         protects_every(protects_every_)
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"action", &data::action>,
                                urd::field<"start", &data::start>,

@@ -3,7 +3,7 @@
 
 #include "tyr/planning/states/storages/policies/joint_hashset.hpp"
 
-#include "tree_bitset.hpp"
+#include "blocks.hpp"
 #include "tyr/planning/states/state_data.hpp"
 #include "tyr/planning/states/storages/atom_storage_builder.hpp"
 #include "tyr/planning/states/storages/atom_storage_data.hpp"
@@ -23,7 +23,7 @@ namespace tyr::planning
 {
 namespace
 {
-using Buffer = urd::Store<urd::sequence<ygg::uint_t>>;
+using Buffer = urd::Sequence<ygg::uint_t>;
 using joint_hashset::derived_mark;
 using joint_hashset::JointRow;
 
@@ -80,19 +80,11 @@ void read_facts(const StateLayout<GroundTag>& layout, const JointRow& row, Buffe
         values[i] = urd::bits::read_int<ygg::uint_t>(row.fluent().subspan(infos[i].begin), infos[i].offset, infos[i].length);
 }
 
-void read_atoms(const StateLayout<GroundTag>& /*layout*/, const JointRow& row, StateBits& bits)
-{
-    const auto blocks = row.derived();
-    bits.assign_words((blocks.size() + 1) / 2,
-                      [blocks](std::span<std::uint64_t> words)
-                      {
-                          for (std::size_t i = 0; i < blocks.size(); ++i)
-                              words[i / 2] |= std::uint64_t { blocks[i] } << (tree_bitset::bits_per_block * (i % 2));
-                      });
-}
+void read_atoms(const StateLayout<GroundTag>& /*layout*/, const JointRow& row, StateBits& bits) { assign_blocks(bits, row.derived()); }
 
 /// The facts of a builder or a record, as append_facts takes them.
-auto facts_of(const urd::data<FactStorage<LiftedTag>>& record) { return std::span<const urd::word_t>(record.indices.words.data(), record.indices.words.size()); }
+auto facts_of(const urd::data<FactStorage<LiftedTag>>& record)
+{ return std::span<const urd::word_t>(record.indices.words.data(), record.indices.words.size()); }
 
 auto facts_of(const urd::data<FactStorage<GroundTag>>& record) { return std::span<const ygg::uint_t>(record.values.data(), record.values.size()); }
 
@@ -109,27 +101,29 @@ auto& built_facts(urd::builder<FactStorage<GroundTag>, StateRepository<GroundTag
 template<TaskKind Kind, bool ThreadSafe>
 auto StateComponentRepository<FactStorage<Kind>, JointHashset, ThreadSafe>::insert_joint(const Unpacked& facts, const UnpackedAtoms& atoms) -> Handle
 {
-    m_buffer.clear();
-    append_facts(this->m_context->layout, facts_of(facts), m_buffer);
-    const auto num_fluent = m_buffer.size();
-    append_atoms(this->m_context->layout, atoms.indices.significant_words(), m_buffer);
-    return this->m_context->joint_rows.insert(JointRow(m_buffer, num_fluent)).first;
+    auto& row = this->m_scratch->row;
+    row.clear();
+    append_facts(this->m_context->layout, facts_of(facts), row);
+    const auto num_fluent = row.size();
+    append_atoms(this->m_context->layout, atoms.indices.significant_words(), row);
+    return this->m_context->joint_rows.insert(JointRow(row, num_fluent)).first;
 }
 
 template<TaskKind Kind, bool ThreadSafe>
 auto StateComponentRepository<FactStorage<Kind>, JointHashset, ThreadSafe>::find(const urd::data<FactStorage<Kind>>& record) const -> Key
 {
-    m_buffer.clear();
-    append_facts(this->m_context->layout, facts_of(record), m_buffer);
-    return Key(this->m_context->joint_rows.find(JointRow::of_fluent(m_buffer)));
+    auto row = Buffer();
+    append_facts(this->m_context->layout, facts_of(record), row);
+    return Key(this->m_context->joint_rows.find(JointRow::of_fluent(row)));
 }
 
 template<TaskKind Kind, bool ThreadSafe>
-auto StateComponentRepository<FactStorage<Kind>, JointHashset, ThreadSafe>::find_built(const Unpacked& unpacked) const -> std::optional<Key>
+auto StateComponentRepository<FactStorage<Kind>, JointHashset, ThreadSafe>::find_built(const Unpacked& unpacked) const -> Key
 {
-    m_buffer.clear();
-    append_facts(this->m_context->layout, facts_of(unpacked), m_buffer);
-    return found_key<FactStorage<Kind>>(this->m_context->joint_rows.find(JointRow::of_fluent(m_buffer)));
+    auto& row = this->m_scratch->row;
+    row.clear();
+    append_facts(this->m_context->layout, facts_of(unpacked), row);
+    return Key(this->m_context->joint_rows.find(JointRow::of_fluent(row)));
 }
 
 template<TaskKind Kind, bool ThreadSafe>

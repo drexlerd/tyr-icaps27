@@ -4,6 +4,7 @@
 #include "module.hpp"
 
 #include "pytyr/module.hpp"
+#include "pytyr/options.hpp"
 #include "pytyr/planning/ground/module.hpp"
 #include "pytyr/planning/lifted/module.hpp"
 #include "tyr/formalism/repository.hpp"
@@ -33,6 +34,7 @@
 #include <urd/python/ranges.hpp>
 #include <urd/python/sequences/sequence.hpp>
 #include <yggdrasil/python/bindings.hpp>
+#include <yggdrasil/python/interrupt.hpp>
 #include <yggdrasil/python/serialization.hpp>
 
 namespace tyr::planning
@@ -138,12 +140,9 @@ void bind_module_definitions(nb::module_& m)
     using namespace nb::literals;
     urd::python::bind_index<Worker>(m);
 
-    nb::class_<SearchBudget>(m, "SearchBudget")
-        .def(nb::init<std::optional<ygg::uint_t>, std::optional<std::chrono::steady_clock::duration>>(),
-             "max_num_states"_a = nb::none(),
-             "max_time"_a = nb::none())
-        .def_rw("max_num_states", &SearchBudget::max_num_states)
-        .def_rw("max_time", &SearchBudget::max_time);
+    ygg::interrupt_on_python_signals();
+
+    bind_options<SearchBudget>(m, "SearchBudget");
 
     /**
      * SearchStatus

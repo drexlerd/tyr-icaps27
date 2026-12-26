@@ -38,7 +38,7 @@ class WorkerSearchSpaceView
 {
 public:
     WorkerSearchSpaceView(Environment<DeterministicTag, Kind>& environment,
-                          const urd::Store<urd::sequence<SearchNode>, urd::stable_refs>& search_nodes,
+                          const urd::Sequence<SearchNode, urd::stable_refs>& search_nodes,
                           size_t state_index_divisor = 1) :
         m_environment(&environment),
         m_search_nodes(&search_nodes),
@@ -51,19 +51,19 @@ public:
 
     [[nodiscard]] StateRepository<Kind>& state_repository() const noexcept { return *m_environment->state_repository(); }
 
-    [[nodiscard]] const urd::Store<urd::sequence<SearchNode>, urd::stable_refs>& search_nodes() const noexcept { return *m_search_nodes; }
+    [[nodiscard]] const urd::Sequence<SearchNode, urd::stable_refs>& search_nodes() const noexcept { return *m_search_nodes; }
 
     [[nodiscard]] const SearchNode& search_node(urd::index<State<Kind>> state) const
     {
         assert(m_state_index_divisor > 0);
-        const auto index = static_cast<size_t>(ygg::uint_t(state.value)) / m_state_index_divisor;
+        const auto index = static_cast<size_t>(state.value) / m_state_index_divisor;
         assert(index < m_search_nodes->size());
         return (*m_search_nodes)[index];
     }
 
 private:
     Environment<DeterministicTag, Kind>* m_environment;
-    const urd::Store<urd::sequence<SearchNode>, urd::stable_refs>* m_search_nodes;
+    const urd::Sequence<SearchNode, urd::stable_refs>* m_search_nodes;
     size_t m_state_index_divisor;
 };
 
@@ -109,7 +109,7 @@ struct PlanReconstructionPolicy<ParallelSearch>
                                                                           StateRepository<Kind>& caller_state_repository,
                                                                           CostMode action_cost_mode = CostMode::GENERAL)
     {
-        auto trajectory = urd::Store<urd::sequence<WorkerStateIndex<Kind>>> {};
+        auto trajectory = urd::Sequence<WorkerStateIndex<Kind>> {};
         auto current = final_state;
 
         while (true)
@@ -198,7 +198,7 @@ private:
     template<TaskKind Kind, SearchNodeConcept<WorkerStateIndex<Kind>> SearchNode>
     static const WorkerSearchSpaceView<Kind, SearchNode>& worker(WorkerStateIndex<Kind> state, std::span<const WorkerSearchSpaceView<Kind, SearchNode>> workers)
     {
-        const auto index = static_cast<size_t>(ygg::uint_t(state.worker.value));
+        const auto index = static_cast<size_t>(state.worker.value);
         assert(index < workers.size());
         return workers[index];
     }

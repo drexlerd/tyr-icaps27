@@ -29,7 +29,7 @@ concept SchedulerConcept = TaskKind<Kind> && AnnotationPolicyConcept<AP> && Term
                            && requires(Scheduler<Kind>& scheduler, ProgramExecutionContext<Kind, AP, TP, CP>& ctx, const CostBuckets::Bucket& bucket) {
                                   { scheduler.begin_stratum(ctx) } -> std::same_as<void>;
                                   { scheduler.begin_iteration(ctx) } -> std::same_as<void>;
-                                  { scheduler.finish_iteration(SchedulerIterationTrigger::FactChanged) } -> std::same_as<void>;
+                                  { scheduler.finish_iteration() } -> std::same_as<void>;
                                   { scheduler.notify_generated(bucket, ctx) } -> std::same_as<void>;
                               };
 
@@ -38,7 +38,7 @@ concept SolverPolicyConcept =
     SchedulerConcept<Kind, AP, TP, CP> && std::constructible_from<SolverPolicy<Kind, AP, TP, CP>, ProgramExecutionContext<Kind, AP, TP, CP>&>
     && requires(SolverPolicy<Kind, AP, TP, CP>& policy, CostBuckets& cost_buckets, PendingPredicateAchieverFamily<Kind>& pending_achievers) {
            { policy.next_stratum() } -> std::same_as<bool>;
-           { policy.generate_updates(cost_buckets, pending_achievers) } -> std::same_as<bool>;
+           { policy.generate_updates(cost_buckets, pending_achievers) } -> std::same_as<void>;
            { policy.scheduler() } -> std::same_as<Scheduler<Kind>&>;
        };
 
@@ -46,8 +46,7 @@ template<TaskKind Kind, AnnotationPolicyConcept AP, TerminationPolicyConcept TP,
 bool commit_head_bucket(ProgramExecutionContext<Kind, AP, TP, CP>& ctx, Scheduler<Kind>& scheduler, CostBuckets& cost_buckets, Cost cost)
 {
     auto& bucket = cost_buckets.at(cost);
-    boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F)
-                                          { erase_if(bucket.predicate.template get<F>(), [&](const auto fact) { return !ctx.out().insert(fact); }); });
+    bucket.predicate.for_each([&](auto& facts) { erase_if(facts, [&](const auto fact) { return !ctx.out().insert(fact); }); });
 
     // Install the entire bucket before notifying rules. The scheduler controls the representation-specific
     // notification order.
@@ -80,11 +79,7 @@ void compute_model(ProgramExecutionContext<Kind, AP, TP, CP>& ctx)
             }
 
             scheduler.begin_iteration(ctx);
-            if (policy.generate_updates(cost_buckets, pending_achievers))
-            {
-                scheduler.finish_iteration(SchedulerIterationTrigger::AnnotationImproved);
-                continue;
-            }
+            policy.generate_updates(cost_buckets, pending_achievers);
 
             auto fact_changed = false;
             while (!cost_buckets.is_empty() && !fact_changed)
@@ -99,7 +94,7 @@ void compute_model(ProgramExecutionContext<Kind, AP, TP, CP>& ctx)
                 publish_pending_achievers(pending_achievers, std::numeric_limits<Cost>::infinity(), ctx.out().annotation_policy());
                 break;
             }
-            scheduler.finish_iteration(SchedulerIterationTrigger::FactChanged);
+            scheduler.finish_iteration();
         }
     }
 }

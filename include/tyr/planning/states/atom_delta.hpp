@@ -6,9 +6,9 @@
 
 #include "tyr/formalism/declarations.hpp"
 #include "tyr/planning/declarations.hpp"
+#include "tyr/planning/require_same_task.hpp"
 #include "tyr/planning/states/state_view_concepts.hpp"
 
-#include <stdexcept>
 #include <urd/repr/sequences/sequence.hpp>
 #include <urd/store.hpp>
 
@@ -22,8 +22,8 @@ struct AtomDelta
 {
     struct Atoms
     {
-        urd::Store<urd::sequence<formalism::AtomView<GroundTag, formalism::FluentTag>>> fluent_atoms;
-        urd::Store<urd::sequence<formalism::AtomView<GroundTag, formalism::DerivedTag>>> derived_atoms;
+        urd::Sequence<formalism::AtomView<GroundTag, formalism::FluentTag>> fluent_atoms;
+        urd::Sequence<formalism::AtomView<GroundTag, formalism::DerivedTag>> derived_atoms;
 
         void clear() noexcept
         {
@@ -44,9 +44,9 @@ struct AtomDelta
 
 /// Appends the atoms of kind F true in `lhs` but not in `rhs`.
 template<formalism::FactKind F, TaskKind Kind, StateBuilderViewConcept<Kind> Lhs, StateBuilderViewConcept<Kind> Rhs>
-void append_atoms_only_in(const Lhs& lhs, const Rhs& rhs, urd::Store<urd::sequence<formalism::AtomView<GroundTag, F>>>& atoms)
+void append_atoms_only_in(const Lhs& lhs, const Rhs& rhs, urd::Sequence<formalism::AtomView<GroundTag, F>>& atoms)
 {
-    for (const auto atom : lhs.template atoms<F>())
+    for (const auto atom : lhs.atoms(F {}))
         if (!rhs.test(atom))
             atoms.push_back(atom);
 }
@@ -56,8 +56,7 @@ void append_atoms_only_in(const Lhs& lhs, const Rhs& rhs, urd::Store<urd::sequen
 template<TaskKind Kind, StateBuilderViewConcept<Kind> Before, StateBuilderViewConcept<Kind> After>
 void compute_atom_delta(const Before& before, const After& after, AtomDelta& out)
 {
-    if (before.context().task() != after.context().task())
-        throw std::invalid_argument("compute_atom_delta: the states are of different tasks.");
+    require_same_task<Kind>("compute_atom_delta: the states are of different tasks.", before.context(), after.context());
     out.clear();
     append_atoms_only_in<formalism::FluentTag, Kind>(before, after, out.removed.fluent_atoms);
     append_atoms_only_in<formalism::FluentTag, Kind>(after, before, out.added.fluent_atoms);

@@ -84,7 +84,7 @@ struct AxiomEvaluator<Kind>::Impl
         explicit Definition(TaskPtr<Kind> task_) :
             task(std::move(task_)),
             program(task->task().has_axioms() ? std::make_unique<AxiomEvaluatorProgram<Kind>>(task->formalism_task()) : nullptr),
-            num_task_derived_predicates(formalism::num_task_derived_predicates(task->formalism_task().task()))
+            num_task_derived_predicates(formalism::num_task_derived_predicates(task->task()))
         {
         }
 
@@ -105,7 +105,7 @@ struct AxiomEvaluator<Kind>::Impl
 
         std::unique_ptr<datalog::ProgramWorkspace<Kind>> workspace;
         formalism::Builder builder;
-        urd::Store<urd::sequence<formalism::PredicateRowView<formalism::DerivedTag>>> derived_bindings;
+        urd::Sequence<formalism::PredicateRowView<formalism::DerivedTag>> derived_bindings;
     };
 
     Impl(std::shared_ptr<const Definition> definition_) : definition(std::move(definition_)), evaluator(*definition) {}

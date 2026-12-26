@@ -8,12 +8,12 @@
 
 #include "tyr/planning/declarations.hpp"
 #include "tyr/planning/states/storages/policies/joint_hashset/context.hpp"
+#include "tyr/planning/states/storages/policies/scratch.hpp"
 #include "tyr/planning/states/storages/policies/tags.hpp"
 #include "tyr/planning/states/storages/state_storage.hpp"
 
 #include <concepts>
 #include <cstddef>
-#include <optional>
 #include <span>
 #include <stdexcept>
 #include <type_traits>
@@ -36,7 +36,7 @@ public:
     using Handle = typename Context::JointRowSet::handle_type;
     using Key = urd::key<S>;
 
-    explicit JointRowPart(Context& ctx) : m_context(&ctx) {}
+    JointRowPart(Context& ctx, StorageScratch& scratch) : m_context(&ctx), m_scratch(&scratch) {}
 
     template<typename Make>
     std::pair<Key, bool> insert(const urd::data<S>& /*record*/, Make&& /*make*/)
@@ -50,8 +50,12 @@ public:
 
     [[nodiscard]] std::size_t base() const noexcept { return 0; }
 
+    /// None of its own (urd::memory_usage): its rows are its state repository's, its buffers its worker's.
+    static constexpr auto memory_members() noexcept { return urd::Members<> {}; }
+
 protected:
     Context* m_context;
+    StorageScratch* m_scratch;
 };
 
 template<TaskKind Kind, bool ThreadSafe>
@@ -64,7 +68,7 @@ public:
     using Unpacked = urd::builder<FactStorage<Kind>, StateRepository<Kind>>;
     using UnpackedAtoms = urd::builder<AtomStorage<Kind>, StateRepository<Kind>>;
     /// The built form of the facts: a ground state's values, a lifted state's bits.
-    using Built = std::conditional_t<std::same_as<Kind, GroundTag>, urd::Store<urd::sequence<ygg::uint_t>>, StateBits>;
+    using Built = std::conditional_t<std::same_as<Kind, GroundTag>, urd::Sequence<ygg::uint_t>, StateBits>;
 
     using Base::Base;
 
@@ -73,17 +77,12 @@ public:
 
     /// A row with these fluent facts, whatever its derived atoms (JointRowSet::find): a lookup comes before the axioms.
     [[nodiscard]] Key find(const urd::data<FactStorage<Kind>>& record) const;
-    [[nodiscard]] std::optional<Key> find_built(const Unpacked& unpacked) const;
+    [[nodiscard]] Key find_built(const Unpacked& unpacked) const;
 
     [[nodiscard]] StoredStorage<FactStorage<Kind>, StateComponentRepository> operator[](Key key) const noexcept { return { *this, key }; }
 
     [[nodiscard]] Built unpack(Key key) const;
     void unpack_built(Key key, Unpacked& unpacked) const;
-
-    static constexpr auto memory_members() noexcept { return urd::Members<&StateComponentRepository::m_buffer> {}; }
-
-private:
-    mutable urd::Store<urd::sequence<ygg::uint_t>> m_buffer;
 };
 
 template<TaskKind Kind, bool ThreadSafe>
@@ -103,8 +102,6 @@ public:
 
     [[nodiscard]] StateBits unpack(Key key) const;
     void unpack_built(Key key, Unpacked& unpacked) const;
-
-    static constexpr auto memory_members() noexcept { return urd::Members<> {}; }
 };
 
 }

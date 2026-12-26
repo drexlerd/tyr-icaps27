@@ -17,7 +17,6 @@
 #include "tyr/formalism/datalog/analysis/stratification.hpp"
 #include "tyr/formalism/repository.hpp"
 
-#include <boost/mp11.hpp>
 #include <type_traits>
 #include <urd/repr/maps/unordered_flat_map.hpp>
 #include <urd/repr/sequences/sequence.hpp>
@@ -32,7 +31,7 @@ namespace tyr::datalog
 struct GroundRuleDependencies
 {
 private:
-    using Rules = urd::Store<urd::sequence<formalism::RuleView<GroundTag>>>;
+    using Rules = urd::Sequence<formalism::RuleView<GroundTag>>;
 
     template<typename F>
     using PreconditionToRules = DenseRelationMap<formalism::PredicateTag, F, Rules>;
@@ -43,14 +42,13 @@ public:
     /// Sized for the predicates of each mutable kind of the program.
     explicit GroundRuleDependencies(formalism::ProgramView<GroundTag> program)
     {
-        boost::mp11::mp_for_each<MutableTags>([&]<typename F>(F)
-                                              { precondition_to_rules.template get<F>().initialize(program.template predicates<F>().size()); });
+        precondition_to_rules.for_each_tag([&](auto kind, auto& rules) { rules.initialize(program.predicates(kind).size()); });
     }
 
     /// The rules that wait on the fact, if any.
     template<formalism::FactKind F>
     [[nodiscard]] const Rules* find(formalism::PredicateRowKey<F> fact) const noexcept
-    { return precondition_to_rules.template get<F>().find(fact); }
+    { return precondition_to_rules.get(F {}).find(fact); }
 };
 
 template<>

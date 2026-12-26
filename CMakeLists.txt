@@ -38,8 +38,12 @@ option(
     OFF
 )
 option(TYR_ENABLE_SEMI_NAIVE "Enable semi-naive lifted Datalog evaluation." ON)
-set(TYR_STATE_STORAGE_POLICY "TreeBitset" CACHE STRING "Policy used for storing states.")
-set_property(CACHE TYR_STATE_STORAGE_POLICY PROPERTY STRINGS TreeVector TreeBitset Hashset JointHashset)
+option(TYR_STATE_STRUCTURAL_SHARING "Store states as trees that share structure, not whole in hash tables." ON)
+set(TYR_STATE_TREE_ARITY 4 CACHE STRING "Children per node of the trees states are stored as (a power of two, 2 to 256).")
+set_property(CACHE TYR_STATE_TREE_ARITY PROPERTY STRINGS 2 4 8 16 32 64 128 256)
+set(TYR_LIFTED_STATE_ENCODING "Dense" CACHE STRING "Lifted states as bitsets (Dense) or as lists of their true atoms (Sparse).")
+set_property(CACHE TYR_LIFTED_STATE_ENCODING PROPERTY STRINGS Dense Sparse)
+option(TYR_STATE_JOINT_ROWS "Store a state's fluent facts and derived atoms in one row, whole in a hash table (Sparse, not shared)." OFF)
 option(TYR_BUILD_PYTYR "Build pytyr Python bindings." OFF)
 option(TYR_BUILD_TESTS "Build Tyr tests." OFF)
 option(TYR_BUILD_EXECUTABLES "Build Tyr executables." OFF)
@@ -74,8 +78,22 @@ if(TYR_HEADER_INSTANTIATION)
     add_compile_definitions(TYR_HEADER_INSTANTIATION)
 endif()
 
-if(NOT TYR_STATE_STORAGE_POLICY MATCHES "^(TreeVector|TreeBitset|Hashset|JointHashset)$")
-    message(FATAL_ERROR "TYR_STATE_STORAGE_POLICY must be TreeVector, TreeBitset, Hashset, or JointHashset")
+if(DEFINED TYR_STATE_STORAGE_POLICY)
+    message(
+        FATAL_ERROR
+        "TYR_STATE_STORAGE_POLICY is replaced by TYR_STATE_STRUCTURAL_SHARING and TYR_LIFTED_STATE_ENCODING: "
+        "TreeBitset is ON and Dense (the defaults), TreeVector is ON and Sparse, Hashset is OFF and Sparse. "
+        "Remove it from an existing build directory with -UTYR_STATE_STORAGE_POLICY."
+    )
+endif()
+if(NOT TYR_LIFTED_STATE_ENCODING MATCHES "^(Dense|Sparse)$")
+    message(FATAL_ERROR "TYR_LIFTED_STATE_ENCODING must be Dense or Sparse")
+endif()
+if(TYR_STATE_JOINT_ROWS AND (TYR_STATE_STRUCTURAL_SHARING OR NOT TYR_LIFTED_STATE_ENCODING STREQUAL "Sparse"))
+    message(FATAL_ERROR "TYR_STATE_JOINT_ROWS=ON needs TYR_STATE_STRUCTURAL_SHARING=OFF and TYR_LIFTED_STATE_ENCODING=Sparse")
+endif()
+if(NOT TYR_STATE_TREE_ARITY MATCHES "^(2|4|8|16|32|64|128|256)$")
+    message(FATAL_ERROR "TYR_STATE_TREE_ARITY must be a power of two from 2 to 256")
 endif()
 
 if(MSVC)
@@ -168,9 +186,9 @@ add_definitions(-DROOT_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 
 # Dependencies
 
-set(TYR_YGGDRASIL_REQUIRED_VERSION 0.18.0)
-set(TYR_LOKI_REQUIRED_VERSION 1.19.0)
-set(TYR_VEFR_REQUIRED_VERSION 0.8.0)
+set(TYR_YGGDRASIL_REQUIRED_VERSION 0.19.0)
+set(TYR_LOKI_REQUIRED_VERSION 1.20.0)
+set(TYR_VEFR_REQUIRED_VERSION 0.9.0)
 
 brokkr_find_python_native_prefix(pyurd URD_PREFIX)
 brokkr_find_python_native_prefix(pyurd_native URD_NATIVE_PREFIX)
@@ -267,7 +285,7 @@ if(TYR_BUILD_TESTS OR TYR_BUILD_BENCHMARKS)
         RESULT_VARIABLE TYR_BENCHMARKS_RESULT
     )
     if(NOT TYR_BENCHMARKS_RESULT EQUAL 0)
-        message(FATAL_ERROR "Could not resolve the benchmark data root; install 'pypddl-datasets>=0.0.22,<0.1' into the configuring Python (${Python_EXECUTABLE}).")
+        message(FATAL_ERROR "Could not resolve the benchmark data root; install 'pypddl-datasets>=0.0.24,<0.1' into the configuring Python (${Python_EXECUTABLE}).")
     endif()
     message(STATUS "Benchmark data: ${TYR_BENCHMARKS_DIR}")
     add_compile_definitions(BENCHMARKS_DIR="${TYR_BENCHMARKS_DIR}")

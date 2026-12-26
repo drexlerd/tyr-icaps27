@@ -38,6 +38,7 @@
 #include "tyr/planning/environments/general/successors/successor_builder.hpp"
 #include "tyr/planning/environments/successors/successor_builder.hpp"
 #include "tyr/planning/nodes/node_builder.hpp"
+#include "tyr/planning/require_same_task.hpp"
 #include "tyr/planning/states/state_builder.hpp"
 #include "tyr/planning/states/state_data.hpp"
 #include "tyr/planning/states/state_delta.hpp"
@@ -102,7 +103,7 @@ void insert_initial_fluent_facts(const Task<GroundTag>& task, StateBuilder<Groun
 
 void insert_initial_fluent_facts(const Task<LiftedTag>& task, StateBuilder<LiftedTag>& state)
 {
-    for (const auto atom : task.task().template atoms<formalism::FluentTag>())
+    for (const auto atom : task.task().atoms(formalism::FluentTag {}))
         state.set(task.fdr_context()->fact(atom));
 }
 
@@ -167,7 +168,7 @@ struct StateRepository<Kind>::Impl
         }
 
         ygg::uint_t identity;
-        StateStorageContext<Kind, StateStoragePolicyTag, true> context;
+        StateStorageContext<Kind, StateStoragePolicy<Kind>, true> context;
         typename StateRepository<Kind>::Symbols records;
         /// Its states' timelines.
         std::shared_ptr<StateSymbolRepository> symbols;
@@ -175,21 +176,30 @@ struct StateRepository<Kind>::Impl
         bool temporal;
     };
 
-    /// A worker's own: the stores of its storages over the shared pools (their scratch buffers its own), and its builder
+    /// A worker's own: the stores of its storages over the shared pools, the scratch they share, and its builder
     /// storage.
     struct Evaluator
     {
         explicit Evaluator(std::shared_ptr<Storage> storage_) :
             storage(std::move(storage_)),
-            fact_repository(storage->context),
-            atom_repository(storage->context),
-            numeric_repository(storage->context),
+            scratch(),
+            fact_repository(storage->context, scratch),
+            atom_repository(storage->context, scratch),
+            numeric_repository(storage->context, scratch),
             builders(),
             buffers()
         {
         }
 
+        // Its stores point to its scratch.
+        Evaluator(const Evaluator&) = delete;
+        Evaluator& operator=(const Evaluator&) = delete;
+        Evaluator(Evaluator&&) = delete;
+        Evaluator& operator=(Evaluator&&) = delete;
+        ~Evaluator() = default;
+
         std::shared_ptr<Storage> storage;
+        StorageScratch scratch;
         StoragePool<FactStorage<Kind>> fact_repository;
         StoragePool<AtomStorage<Kind>> atom_repository;
         StoragePool<NumericStorage<Kind>> numeric_repository;
@@ -200,7 +210,7 @@ struct StateRepository<Kind>::Impl
         StateRepositoryBuffers<Kind> buffers;
         /// The slots of its shared states' handles (urd::share), their control blocks pooled with them. After
         /// `builders`: a slot's state is a builder of theirs.
-        urd::Store<urd::slots<StateBuilderHandle<Kind>>> shared_states;
+        urd::Slots<StateBuilderHandle<Kind>> shared_states;
     };
 
     Impl(ygg::uint_t index_, TaskPtr<Kind> task_, std::shared_ptr<Storage> storage, std::shared_ptr<std::atomic<ygg::uint_t>> next_index_) :
@@ -327,7 +337,7 @@ std::optional<SuccessorHint<Kind>> parent_hint(const StateBuilder<Kind>& state, 
     if (!state.parent.has_value())
         return std::nullopt;
     const auto& parent = *state.parent;
-    const auto index = parent.pack().index();
+    const auto index = urd::record(parent).index;
     if (index.is_none() || !parent.context().shares_storage_with(repository))
         return std::nullopt;
     return SuccessorHint<Kind> { &*repository[index], &urd::record(parent), &state.delta };
@@ -422,18 +432,12 @@ namespace
 template<TaskKind Kind>
 void register_closed(StateRepository<Kind>& repository, AxiomEvaluator<Kind>& axiom_evaluator, StateBuilder<Kind>& state)
 {
+    require_same_task<Kind>("state repository: the axiom evaluator belongs to a different task.", repository, axiom_evaluator);
     if (!repository.find(state).has_value())
     {
         axiom_evaluator.extend(state, repository);
         repository.insert(state);
     }
-}
-
-template<TaskKind Kind>
-void check_task(const StateRepository<Kind>& repository, const AxiomEvaluator<Kind>& axiom_evaluator)
-{
-    if (axiom_evaluator.task() != repository.task())
-        throw std::invalid_argument("state repository: the axiom evaluator belongs to a different task.");
 }
 }  // namespace
 
@@ -448,8 +452,7 @@ StateBuilderHandle<Kind> StateRepository<Kind>::state_builder() const
 template<TaskKind Kind>
 StateBuilderHandle<Kind> StateRepository<Kind>::insert(const StateBuilderView<Kind>& source)
 {
-    if (source.context().task().get() != task().get())
-        throw std::invalid_argument("insert(...): source state belongs to a different task.");
+    require_same_task<Kind>("insert(...): source state belongs to a different task.", *this, source.context());
     auto state = state_builder();
     state->assign(source);
     state->index = {};
@@ -467,9 +470,8 @@ StateBuilderHandle<Kind> StateRepository<Kind>::initial_state(AxiomEvaluator<Kin
     const auto& planning_task = *task();
     auto state = state_builder();
     insert_initial_fluent_facts(planning_task, *state);
-    for (const auto fterm_value : planning_task.task().template fterm_values<formalism::FluentTag>())
+    for (const auto fterm_value : planning_task.task().fterm_values(formalism::FluentTag {}))
         state->set(fterm_value.fterm().index(), fterm_value.value());
-    check_task(*this, axiom_evaluator);
     register_closed(*this, axiom_evaluator, *state);
     return state;
 }
@@ -477,15 +479,14 @@ StateBuilderHandle<Kind> StateRepository<Kind>::initial_state(AxiomEvaluator<Kin
 template<TaskKind Kind>
 StateBuilderHandle<Kind> StateRepository<Kind>::create_state(
     AxiomEvaluator<Kind>& axiom_evaluator,
-    const urd::Store<urd::sequence<urd::data<formalism::FDRFact<formalism::FluentTag>>>>& fluent_facts,
-    const urd::Store<urd::sequence<std::pair<urd::index<formalism::FunctionTerm<GroundTag, formalism::FluentTag>>, ygg::float_t>>>& fterm_values)
+    const urd::Sequence<urd::data<formalism::FDRFact<formalism::FluentTag>>>& fluent_facts,
+    const urd::Sequence<std::pair<urd::index<formalism::FunctionTerm<GroundTag, formalism::FluentTag>>, ygg::float_t>>& fterm_values)
 {
     auto state = state_builder();
     for (const auto& fact : fluent_facts)
         state->set(fact);
     for (const auto& [fterm, value] : fterm_values)
         state->set(fterm, value);
-    check_task(*this, axiom_evaluator);
     register_closed(*this, axiom_evaluator, *state);
     return state;
 }
@@ -494,15 +495,14 @@ template<TaskKind Kind>
 template<urd::ViewOf<formalism::FDRFact<formalism::FluentTag>> FactView>
 StateBuilderHandle<Kind>
 StateRepository<Kind>::create_state(AxiomEvaluator<Kind>& axiom_evaluator,
-                                    const urd::Store<urd::sequence<FactView>>& fluent_facts,
-                                    const urd::Store<urd::sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>>& fterm_values)
+                                    const urd::Sequence<FactView>& fluent_facts,
+                                    const urd::Sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>& fterm_values)
 {
     auto state = state_builder();
     for (const auto& fact : fluent_facts)
         state->set(fact);
     for (const auto& [fterm, value] : fterm_values)
         state->set(fterm.index(), value);
-    check_task(*this, axiom_evaluator);
     register_closed(*this, axiom_evaluator, *state);
     return state;
 }
@@ -534,13 +534,13 @@ SharedStateBuilderView<Kind> StateRepository<Kind>::share(StateBuilderHandle<Kin
 
 template StateBuilderHandle<GroundTag>
 StateRepository<GroundTag>::create_state(AxiomEvaluator<GroundTag>&,
-                                         const urd::Store<urd::sequence<formalism::FDRFactView<formalism::FluentTag>>>&,
-                                         const urd::Store<urd::sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>>&);
+                                         const urd::Sequence<formalism::FDRFactView<formalism::FluentTag>>&,
+                                         const urd::Sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>&);
 
 template StateBuilderHandle<LiftedTag>
 StateRepository<LiftedTag>::create_state(AxiomEvaluator<LiftedTag>&,
-                                         const urd::Store<urd::sequence<formalism::FDRFactView<formalism::FluentTag>>>&,
-                                         const urd::Store<urd::sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>>&);
+                                         const urd::Sequence<formalism::FDRFactView<formalism::FluentTag>>&,
+                                         const urd::Sequence<formalism::FunctionTermViewValuePair<GroundTag, formalism::FluentTag>>&);
 
 template class StateRepository<GroundTag>;
 template class StateRepository<LiftedTag>;

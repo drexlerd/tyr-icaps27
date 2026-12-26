@@ -24,30 +24,24 @@ namespace urd
 /// A synthesized invariant (Helmert 2009): at most one atom of the instance that binds the rigid variables
 /// [0, num_rigid_variables) is true, where the counted variable num_rigid_variables ranges over all objects.
 template<>
-struct data<::tyr::formalism::Invariant>
+struct data<::tyr::formalism::Invariant> : urd::move_only
 {
     urd::key<::tyr::formalism::Invariant> index;
     ygg::uint_t num_rigid_variables = 0;
     ygg::uint_t num_counted_variables = 0;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>>, urd::flat> atoms;
+    urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>, urd::flat> atoms;
 
     data() = default;
 
     data(ygg::uint_t num_rigid_variables_,
          ygg::uint_t num_counted_variables_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>>, urd::flat> atoms_) :
+         urd::Sequence<urd::index<::tyr::formalism::Atom<::tyr::LiftedTag, ::tyr::formalism::FluentTag>>, urd::flat> atoms_) :
         index(),
         num_rigid_variables(num_rigid_variables_),
         num_counted_variables(num_counted_variables_),
         atoms(std::move(atoms_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"num_rigid_variables", &data::num_rigid_variables>,
                                urd::field<"num_counted_variables", &data::num_counted_variables>,

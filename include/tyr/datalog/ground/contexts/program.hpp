@@ -14,7 +14,6 @@
 #include "tyr/datalog/policies/termination_concepts.hpp"
 
 #include <algorithm>
-#include <boost/mp11.hpp>
 #include <cassert>
 #include <cstddef>
 #include <type_traits>
@@ -103,13 +102,13 @@ struct ProgramExecutionContext<GroundTag, AP, TP, CP>
     {
         m_out.facts().reset();
         auto& facts = m_out.facts().fact_sets;
-        for (const auto fterm_value : m_in.program().template fterm_values<formalism::FluentTag>())
-            insert(facts.template get<formalism::FluentTag>(),
+        for (const auto fterm_value : m_in.program().fterm_values(formalism::FluentTag {}))
+            insert(facts.get(formalism::FluentTag {}),
                    fterm_value.fterm().row().index(),
                    ygg::ClosedInterval<ygg::float_t>(fterm_value.value(), fterm_value.value()));
         for (const auto atom : fluent_atoms)
             insert(facts, atom.row().index());
-        insert_program_facts(facts.template get<formalism::DerivedTag>(), m_in.program());
+        insert_program_facts(facts.get(formalism::DerivedTag {}), m_in.program());
         initialize();
     }
 
@@ -125,10 +124,9 @@ private:
         m_out.annotations().clear();
         m_out.annotation_policy().clear_achievers();
 
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        m_out.facts().fact_sets.for_each_tag(
+            [&]<typename F>(F, const auto& facts)
             {
-                const auto& facts = m_out.facts().fact_sets.template get<F>();
                 for (ygg::uint_t i = 0; i < facts.predicate.size(); ++i)
                     for (const auto id : facts.predicate[i])
                         m_out.annotation_policy().initialize_annotation(formalism::PredicateRowKey<F> { urd::index<formalism::Predicate<F>>(i), id },
@@ -146,10 +144,9 @@ private:
         auto& scheduler = m_out.scheduler();
         scheduler.reset(support_start<AP>());
         const auto aggregate = support_aggregation<AP>();
-        boost::mp11::mp_for_each<MutableTags>(
-            [&]<typename F>(F)
+        m_out.facts().fact_sets.for_each_tag(
+            [&]<typename F>(F, const auto& facts)
             {
-                const auto& facts = m_out.facts().fact_sets.template get<F>();
                 for (ygg::uint_t i = 0; i < facts.predicate.size(); ++i)
                     for (const auto id : facts.predicate[i])
                     {

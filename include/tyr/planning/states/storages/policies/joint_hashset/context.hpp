@@ -27,8 +27,7 @@ template<TaskKind Kind, bool ThreadSafe>
 struct StateStorageContext<Kind, JointHashset, ThreadSafe>
 {
     using JointRowSet = joint_hashset::JointRowSet<Kind, ThreadSafe>;
-    using FloatVectorSet =
-        urd::Store<urd::pool<urd::Store<urd::sequence<ygg::float_t>, urd::frozen>>, std::conditional_t<ThreadSafe, urd::concurrent, urd::single_threaded>>;
+    using FloatVectorSet = urd::Pool<urd::Sequence<ygg::float_t, urd::frozen>, std::conditional_t<ThreadSafe, urd::concurrent, urd::single_threaded>>;
 
     explicit StateStorageContext(const Task<Kind>& task) : layout(task), joint_rows(split(layout)) {}
 

@@ -25,7 +25,9 @@
 #include <limits>
 #include <optional>
 #include <stdexcept>
+#include <urd/elements/view.hpp>
 #include <utility>
+#include <yggdrasil/execution/interrupt.hpp>
 
 namespace tyr::planning::detail
 {
@@ -88,6 +90,7 @@ public:
     {
         if (!running())
             return false;
+        ygg::check_interrupt();
         if (!worker.search.empty())
             return true;
         set_terminal(SearchStatus::EXHAUSTED);
@@ -248,8 +251,7 @@ public:
     void for_each(Callback&& callback)
     { std::forward<Callback>(callback)(m_worker); }
 
-    std::pair<OwnedPlanBuilderView<DeterministicTag, Kind>, OwnedNodeBuilderView<Kind>> reconstruct_solution(WorkerStateIndex<Kind> goal,
-                                                                                                             const OptionsT<SearchPolicy>& options)
+    OwnedPlanBuilderView<DeterministicTag, Kind> reconstruct_solution(WorkerStateIndex<Kind> goal, const OptionsT<SearchPolicy>& options)
     {
         auto& worker = get(goal.worker);
         const auto& search_node = worker.search_node(goal.state);
@@ -259,9 +261,7 @@ public:
                                                                                            node,
                                                                                            worker.search_nodes,
                                                                                            options.cost_mode);
-        auto owned = OwnedPlanBuilderView<DeterministicTag, Kind>(std::move(plan), worker.state_repository.get());
-        auto goal_node = OwnedNodeBuilderView<Kind>(keyed_node<Kind>(owned.goal_node()), worker.state_repository.get());
-        return { std::move(owned), std::move(goal_node) };
+        return urd::resolve(std::move(plan), *worker.state_repository);
     }
 
 private:

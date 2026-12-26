@@ -22,37 +22,37 @@ namespace urd
 {
 
 template<>
-struct data<::tyr::formalism::Domain>
+struct data<::tyr::formalism::Domain> : urd::move_only
 {
     urd::key<::tyr::formalism::Domain> index;
     urd::flat_string name;
-    urd::Store<urd::sequence<::tyr::formalism::RequirementKind>, urd::flat> requirements;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::StaticTag>>>, urd::flat> static_predicates;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::FluentTag>>>, urd::flat> fluent_predicates;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::DerivedTag>>>, urd::flat> derived_predicates;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::StaticTag>>>, urd::flat> static_functions;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::FluentTag>>>, urd::flat> fluent_functions;
+    urd::Sequence<::tyr::formalism::RequirementKind, urd::flat> requirements;
+    urd::Sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::StaticTag>>, urd::flat> static_predicates;
+    urd::Sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::FluentTag>>, urd::flat> fluent_predicates;
+    urd::Sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::DerivedTag>>, urd::flat> derived_predicates;
+    urd::Sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::StaticTag>>, urd::flat> static_functions;
+    urd::Sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::FluentTag>>, urd::flat> fluent_functions;
     urd::flat_optional<urd::index<::tyr::formalism::Function<::tyr::formalism::TotalCostTag>>> total_cost_function;
     urd::flat_optional<urd::index<::tyr::formalism::Function<::tyr::formalism::TotalTimeTag>>> total_time_function;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Object>>, urd::flat> constants;
+    urd::Sequence<urd::index<::tyr::formalism::Object>, urd::flat> constants;
     /// Its actions and durative actions of every environment, as their ActionVariants: what bindings bind.
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::ActionVariant<::tyr::LiftedTag>>>, urd::flat> actions;
-    urd::Store<urd::sequence<urd::index<::tyr::formalism::Axiom<::tyr::LiftedTag>>>, urd::flat> axioms;
+    urd::Sequence<urd::index<::tyr::formalism::ActionVariant<::tyr::LiftedTag>>, urd::flat> actions;
+    urd::Sequence<urd::index<::tyr::formalism::Axiom<::tyr::LiftedTag>>, urd::flat> axioms;
 
     data() = default;
 
     data(urd::flat_string name_,
-         urd::Store<urd::sequence<::tyr::formalism::RequirementKind>, urd::flat> requirements_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::StaticTag>>>, urd::flat> static_predicates_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::FluentTag>>>, urd::flat> fluent_predicates_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::DerivedTag>>>, urd::flat> derived_predicates_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::StaticTag>>>, urd::flat> static_functions_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::FluentTag>>>, urd::flat> fluent_functions_,
+         urd::Sequence<::tyr::formalism::RequirementKind, urd::flat> requirements_,
+         urd::Sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::StaticTag>>, urd::flat> static_predicates_,
+         urd::Sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::FluentTag>>, urd::flat> fluent_predicates_,
+         urd::Sequence<urd::index<::tyr::formalism::Predicate<::tyr::formalism::DerivedTag>>, urd::flat> derived_predicates_,
+         urd::Sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::StaticTag>>, urd::flat> static_functions_,
+         urd::Sequence<urd::index<::tyr::formalism::Function<::tyr::formalism::FluentTag>>, urd::flat> fluent_functions_,
          urd::flat_optional<urd::index<::tyr::formalism::Function<::tyr::formalism::TotalCostTag>>> total_cost_function_,
          urd::flat_optional<urd::index<::tyr::formalism::Function<::tyr::formalism::TotalTimeTag>>> total_time_function_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Object>>, urd::flat> constants_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::ActionVariant<::tyr::LiftedTag>>>, urd::flat> action_variants_,
-         urd::Store<urd::sequence<urd::index<::tyr::formalism::Axiom<::tyr::LiftedTag>>>, urd::flat> axioms_) :
+         urd::Sequence<urd::index<::tyr::formalism::Object>, urd::flat> constants_,
+         urd::Sequence<urd::index<::tyr::formalism::ActionVariant<::tyr::LiftedTag>>, urd::flat> action_variants_,
+         urd::Sequence<urd::index<::tyr::formalism::Axiom<::tyr::LiftedTag>>, urd::flat> axioms_) :
         index(),
         name(std::move(name_)),
         requirements(std::move(requirements_)),
@@ -68,12 +68,6 @@ struct data<::tyr::formalism::Domain>
         axioms(std::move(axioms_))
     {
     }
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) noexcept = default;
-    data& operator=(data&& other) noexcept = default;
-    ~data() = default;
 
     using fields = urd::Fields<urd::field<"name", &data::name>,
                                urd::field<"requirements", &data::requirements, urd::sorted, urd::unique>,

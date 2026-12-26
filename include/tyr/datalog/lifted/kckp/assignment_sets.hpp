@@ -26,6 +26,7 @@
 #include <optional>
 #include <urd/elements/index.hpp>
 #include <urd/kinds.hpp>
+#include <urd/repr/sequences/jagged.hpp>
 #include <urd/repr/sequences/sequence.hpp>
 #include <urd/repr/values/dense_set.hpp>
 #include <urd/store.hpp>
@@ -36,15 +37,18 @@
 namespace tyr::datalog
 {
 
-struct PerfectAssignmentHash
+/// Ranks the assignments of a relation's parameters: first the empty one, then those of one parameter, then of two.
+class PerfectAssignmentHash
 {
-    size_t m_num_assignments = 1;
-    size_t m_num_objects;
-    urd::Store<urd::sequence<ygg::uint_t>> m_remapping;
-    urd::Store<urd::sequence<size_t>> m_vertex_offsets;
-    urd::Store<urd::sequence<size_t>> m_pair_offsets;
-
+public:
     PerfectAssignmentHash(const formalism::analysis::VariableDomainList& parameter_domains, size_t num_objects);
+
+    /// The object's number in the parameter's domain, from 1; 0 if the domain lacks it.
+    [[nodiscard]] ygg::uint_t number(size_t parameter, urd::index<formalism::Object> object) const noexcept;
+
+    /// The rank of the assignment of the object numbered `number` to parameter i, and of two to parameters i < j.
+    [[nodiscard]] size_t rank(size_t i, ygg::uint_t number) const noexcept;
+    [[nodiscard]] size_t rank(size_t i, ygg::uint_t first_number, size_t j, ygg::uint_t second_number) const noexcept;
 
     [[nodiscard]] size_t rank(const VertexAssignment& assignment) const noexcept;
     [[nodiscard]] size_t rank(const EdgeAssignment& assignment) const noexcept;
@@ -52,6 +56,12 @@ struct PerfectAssignmentHash
     [[nodiscard]] std::optional<size_t> find_rank(const EdgeAssignment& assignment) const noexcept;
 
     [[nodiscard]] size_t size() const noexcept;
+
+private:
+    size_t m_num_assignments = 1;
+    urd::Sequence<urd::Sequence<ygg::uint_t>, urd::fixed_shape> m_numbers;  ///< per parameter and object
+    urd::Sequence<size_t> m_vertex_offsets;
+    urd::Sequence<urd::Sequence<size_t>, urd::fixed_shape> m_pair_offsets;
 };
 
 template<formalism::FactKind T>
@@ -62,8 +72,8 @@ private:
 
     PerfectAssignmentHash m_hash;
     /// The ranks of the assignments held: a bitset that clears only the words it set.
-    urd::Store<urd::set<size_t>, urd::dense, urd::proportional_clear> m_ranks;
-    urd::Store<urd::sequence<ygg::uint_t>> m_remapped_objects;
+    urd::Set<size_t, urd::dense, urd::proportional_clear> m_ranks;
+    urd::Sequence<ygg::uint_t> m_numbers;  ///< of the objects of the row inserted
 
 public:
     PredicateAssignmentSet(formalism::PredicateView<T> predicate, const formalism::analysis::VariableDomainList& parameter_domains, size_t num_objects);
@@ -79,14 +89,14 @@ public:
 
     [[nodiscard]] size_t size() const noexcept;
     [[nodiscard]] const PerfectAssignmentHash& hash() const noexcept;
-    [[nodiscard]] const urd::Store<urd::set<size_t>, urd::dense, urd::proportional_clear>& set() const noexcept;
+    [[nodiscard]] const urd::Set<size_t, urd::dense, urd::proportional_clear>& set() const noexcept;
 };
 
 template<formalism::FactKind T>
 class PredicateAssignmentSets
 {
 private:
-    urd::Store<urd::sequence<PredicateAssignmentSet<T>>> m_sets;
+    urd::Sequence<PredicateAssignmentSet<T>> m_sets;
 
 public:
     PredicateAssignmentSets() = default;
@@ -105,7 +115,7 @@ public:
 
     [[nodiscard]] size_t size() const noexcept;
 
-    [[nodiscard]] const urd::Store<urd::sequence<PredicateAssignmentSet<T>>>& sets() const noexcept;
+    [[nodiscard]] const urd::Sequence<PredicateAssignmentSet<T>>& sets() const noexcept;
 };
 
 template<formalism::FactKind T>
@@ -115,8 +125,8 @@ private:
     urd::index<formalism::Function<T>> m_function_index;
 
     PerfectAssignmentHash m_hash;
-    urd::Store<urd::sequence<ygg::ClosedInterval<ygg::float_t>>> m_set;
-    urd::Store<urd::sequence<ygg::uint_t>> m_remapped_objects;
+    urd::Sequence<ygg::ClosedInterval<ygg::float_t>> m_set;
+    urd::Sequence<ygg::uint_t> m_numbers;  ///< of the objects of the row inserted
 
 public:
     FunctionAssignmentSet(formalism::FunctionView<T> function, const formalism::analysis::VariableDomainList& parameter_domains, size_t num_objects);
@@ -143,7 +153,7 @@ template<formalism::FactKind T>
 class FunctionAssignmentSets
 {
 private:
-    urd::Store<urd::sequence<FunctionAssignmentSet<T>>> m_sets;
+    urd::Sequence<FunctionAssignmentSet<T>> m_sets;
 
 public:
     /// No function: those of a kind without function facts (has_function_facts).
@@ -156,12 +166,12 @@ public:
     bool insert(formalism::FunctionRowView<T> binding, const ygg::ClosedInterval<ygg::float_t>& interval);
     bool insert(formalism::FunctionTermView<GroundTag, T> function_term, ygg::float_t value);
     bool insert(formalism::FunctionTermView<GroundTag, T> function_term, const ygg::ClosedInterval<ygg::float_t>& interval);
-    void insert(formalism::FunctionTermListView<GroundTag, T> function_terms, const urd::Store<urd::sequence<ygg::float_t>>& values);
+    void insert(formalism::FunctionTermListView<GroundTag, T> function_terms, const urd::Sequence<ygg::float_t>& values);
     void insert(formalism::FunctionTermValueListView<GroundTag, T> fterm_values);
 
     [[nodiscard]] const FunctionAssignmentSet<T>& set(urd::index<formalism::Function<T>> index) const noexcept;
-    urd::Store<urd::sequence<FunctionAssignmentSet<T>>>& sets() noexcept;
-    [[nodiscard]] const urd::Store<urd::sequence<FunctionAssignmentSet<T>>>& sets() const noexcept;
+    urd::Sequence<FunctionAssignmentSet<T>>& sets() noexcept;
+    [[nodiscard]] const urd::Sequence<FunctionAssignmentSet<T>>& sets() const noexcept;
 
     [[nodiscard]] size_t size() const noexcept;
 };
@@ -202,7 +212,7 @@ struct TaggedAssignmentSets
 template<typename F>
 using MutableTaggedAssignmentSets = TaggedAssignmentSets<F>;
 
-/// The assignment sets of each mutable kind (MutableTags), each reached by get<F>().
+/// The assignment sets of each mutable kind (MutableTags), each reached by get(F {}).
 class MutableAssignmentSets : public MutableFamily<MutableTaggedAssignmentSets>
 {
 public:
@@ -216,7 +226,7 @@ public:
     /// Inserts the fact of kind F.
     template<formalism::FactKind F>
     void insert(formalism::PredicateRowView<F> binding)
-    { this->template get<F>().predicate.insert(binding); }
+    { this->get(F {}).predicate.insert(binding); }
 
     void reset() noexcept;
 };
@@ -228,12 +238,12 @@ public:
     AssignmentSets(const TaggedAssignmentSets<formalism::StaticTag>& static_sets, const MutableAssignmentSets& mutable_sets);
 
     template<formalism::FactKind T>
-    [[nodiscard]] const TaggedAssignmentSets<T>& get() const noexcept
+    [[nodiscard]] const TaggedAssignmentSets<T>& get(T /*kind*/) const noexcept
     {
         if constexpr (std::same_as<T, formalism::StaticTag>)
             return *m_static_sets;
         else
-            return m_mutable_sets->template get<T>();
+            return m_mutable_sets->get(T {});
     }
 
 private:

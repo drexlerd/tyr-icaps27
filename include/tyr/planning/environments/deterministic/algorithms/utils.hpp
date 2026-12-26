@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <fmt/format.h>
 #include <optional>
 #include <stdexcept>
 #include <urd/repr/sequences/sequence.hpp>
@@ -22,6 +23,7 @@
 #include <utility>
 #include <vector>
 #include <yggdrasil/core/config.hpp>
+#include <yggdrasil/formatting/without_format_spec.hpp>
 
 namespace tyr::planning
 {
@@ -54,12 +56,11 @@ struct SearchResult
 {
     SearchStatus status = SearchStatus::IN_PROGRESS;
     std::optional<OwnedPlanBuilderView<DeterministicTag, Kind>> plan = std::nullopt;
-    std::optional<OwnedNodeBuilderView<Kind>> goal_node = std::nullopt;
     std::optional<std::pair<size_t, size_t>> cycle_range = std::nullopt;
     /// Idle time is summed worker time and may exceed the aggregate wall time.
     Statistics statistics {};
     /// Ordered by worker index. Shared task-repository memory is reported only by statistics.
-    urd::Store<urd::sequence<Statistics>> worker_statistics;
+    urd::Sequence<Statistics> worker_statistics;
 
     /// Fraction of aggregate search-worker capacity not spent waiting for work.
     [[nodiscard]] ygg::float_t worker_utilization() const noexcept
@@ -76,5 +77,12 @@ struct SearchResult
 };
 
 }
+
+/// Its status and, where it has a plan, the plan's length and cost.
+template<::tyr::TaskKind Kind>
+struct fmt::formatter<tyr::planning::SearchResult<Kind>, char> : ygg::without_format_spec
+{
+    fmt::format_context::iterator format(const tyr::planning::SearchResult<Kind>& value, fmt::format_context& ctx) const;
+};
 
 #endif

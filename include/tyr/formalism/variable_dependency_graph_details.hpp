@@ -69,28 +69,31 @@ struct UnaryDependencies
         return numeric_constraint.contains(ParameterPosition { p });
     }
 
-    [[nodiscard]] bool has_dependency(ygg::uint_t p) const noexcept
+    /// Whether a fluent or derived literal or a numeric constraint depends on it: whether it is checked against the state.
+    [[nodiscard]] bool has_mutable_dependency(ygg::uint_t p) const noexcept
     {
-        return has_literal_dependency<StaticTag, PositiveTag>(p) || has_literal_dependency<StaticTag, NegativeTag>(p)
-               || has_literal_dependency<FluentTag, PositiveTag>(p) || has_literal_dependency<FluentTag, NegativeTag>(p)
+        return has_literal_dependency<FluentTag, PositiveTag>(p) || has_literal_dependency<FluentTag, NegativeTag>(p)
                || has_literal_dependency<DerivedTag, PositiveTag>(p) || has_literal_dependency<DerivedTag, NegativeTag>(p) || has_numeric_dependency(p);
     }
 
+    [[nodiscard]] bool has_dependency(ygg::uint_t p) const noexcept
+    { return has_literal_dependency<StaticTag, PositiveTag>(p) || has_literal_dependency<StaticTag, NegativeTag>(p) || has_mutable_dependency(p); }
+
     ygg::uint_t k;
 
-    urd::Store<urd::set<ParameterPosition>, urd::dense> static_positive_literal;
-    urd::Store<urd::set<ParameterPosition>, urd::dense> static_negative_literal;
-    urd::Store<urd::set<ParameterPosition>, urd::dense> fluent_positive_literal;
-    urd::Store<urd::set<ParameterPosition>, urd::dense> fluent_negative_literal;
-    urd::Store<urd::set<ParameterPosition>, urd::dense> derived_positive_literal;
-    urd::Store<urd::set<ParameterPosition>, urd::dense> derived_negative_literal;
-    urd::Store<urd::set<ParameterPosition>, urd::dense> numeric_constraint;
+    urd::Set<ParameterPosition, urd::dense> static_positive_literal;
+    urd::Set<ParameterPosition, urd::dense> static_negative_literal;
+    urd::Set<ParameterPosition, urd::dense> fluent_positive_literal;
+    urd::Set<ParameterPosition, urd::dense> fluent_negative_literal;
+    urd::Set<ParameterPosition, urd::dense> derived_positive_literal;
+    urd::Set<ParameterPosition, urd::dense> derived_negative_literal;
+    urd::Set<ParameterPosition, urd::dense> numeric_constraint;
 };
 
 struct BinaryDependencies
 {
     /// The k parameters of a condition, adjacent where they occur together in a literal (or constraint) of one kind.
-    using Pairs = urd::Store<urd::graph<ParameterPosition>, urd::monotone, urd::undirected, urd::constant_adjacency>;
+    using Pairs = urd::Graph<ParameterPosition, urd::monotone, urd::undirected, urd::constant_adjacency>;
 
     /// Every member starts as the k parameters without edges: the first is built so, the others are copies of it.
     explicit BinaryDependencies(ygg::uint_t k_) :
@@ -126,12 +129,18 @@ struct BinaryDependencies
     [[nodiscard]] bool has_numeric_dependency(ygg::uint_t pi, ygg::uint_t pj) const
     { return numeric_constraint.adjacent(ParameterPosition { pi }, ParameterPosition { pj }); }
 
+    /// Whether a fluent or derived literal or a numeric constraint depends on it: whether it is checked against the state.
+    [[nodiscard]] bool has_mutable_dependency(ygg::uint_t pi, ygg::uint_t pj) const
+    {
+        return has_literal_dependency<FluentTag, PositiveTag>(pi, pj) || has_literal_dependency<FluentTag, NegativeTag>(pi, pj)
+               || has_literal_dependency<DerivedTag, PositiveTag>(pi, pj) || has_literal_dependency<DerivedTag, NegativeTag>(pi, pj)
+               || has_numeric_dependency(pi, pj);
+    }
+
     [[nodiscard]] bool has_dependency(ygg::uint_t pi, ygg::uint_t pj) const
     {
         return has_literal_dependency<StaticTag, PositiveTag>(pi, pj) || has_literal_dependency<StaticTag, NegativeTag>(pi, pj)
-               || has_literal_dependency<FluentTag, PositiveTag>(pi, pj) || has_literal_dependency<FluentTag, NegativeTag>(pi, pj)
-               || has_literal_dependency<DerivedTag, PositiveTag>(pi, pj) || has_literal_dependency<DerivedTag, NegativeTag>(pi, pj)
-               || has_numeric_dependency(pi, pj);
+               || has_mutable_dependency(pi, pj);
     }
 
     ygg::uint_t k;

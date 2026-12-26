@@ -28,8 +28,8 @@ public:
     void on_expand_node(const NodeBuilderView<Kind>& node) override
     {
         fmt::print("[ASTAR][Worker {}] ----------------------------------------\n[ASTAR][Worker {}] Expanding node: {}\n\n",
-                   static_cast<ygg::uint_t>(m_index.value),
-                   static_cast<ygg::uint_t>(m_index.value),
+                   m_index.value,
+                   m_index.value,
                    node);
     }
 
@@ -38,7 +38,7 @@ public:
         if (outcome != TransitionOutcome::OPENED && outcome != TransitionOutcome::RELAXED && outcome != TransitionOutcome::DEAD_END
             && outcome != TransitionOutcome::GOAL)
             return;
-        fmt::print("[ASTAR][Worker {}] Successor node: {}\n\n", static_cast<ygg::uint_t>(m_index.value), succ_node);
+        fmt::print("[ASTAR][Worker {}] Successor node: {}\n\n", m_index.value, succ_node);
     }
 
 private:
@@ -83,7 +83,7 @@ void DefaultEventHandler<Kind>::on_solved(const PlanBuilderView<DeterministicTag
 {
     if (m_verbosity < 1)
         return;
-    fmt::print("[ASTAR] Plan found.\n[ASTAR] Plan cost: {}\n[ASTAR] Plan length: {}\n{}\n", plan.cost(), plan.length(), plan);
+    fmt::print("[ASTAR] Plan found.\n[ASTAR] Plan cost: {}\n[ASTAR] Plan length: {}\n{}\n", plan.cost(), plan.size(), plan);
 }
 
 template<TaskKind Kind>

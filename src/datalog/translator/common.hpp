@@ -4,6 +4,7 @@
 #ifndef TYR_SRC_DATALOG_TRANSLATOR_COMMON_HPP_
 #define TYR_SRC_DATALOG_TRANSLATOR_COMMON_HPP_
 
+#include "../../formalism/append_condition.hpp"
 #include "tyr/datalog/fact_sets.hpp"
 #include "tyr/datalog/translator/rule_mapping.hpp"
 #include "tyr/formalism/atom_view.hpp"
@@ -61,9 +62,9 @@ using RuleView = formalism::RuleView<LiftedTag>;
 using ConditionView = formalism::ConjunctiveConditionView<LiftedTag>;
 using Variable = formalism::ParameterPosition;
 /// Variables in ascending order.
-using Variables = urd::Store<urd::set<Variable>, urd::dense, urd::canonical>;
+using Variables = urd::Set<Variable, urd::dense, urd::canonical>;
 
-inline Variables ordered(const urd::Store<urd::set<Variable>>& parameters) { return Variables(parameters.begin(), parameters.end()); }
+inline Variables ordered(const urd::Set<Variable>& parameters) { return Variables(parameters.begin(), parameters.end()); }
 
 template<typename View>
 Variables variables_of(View view)
@@ -87,29 +88,21 @@ class RuleFactory
 public:
     explicit RuleFactory(formalism::Repository& repository) : m_repository(&repository) {}
 
-    template<formalism::FactKind F, typename ConditionBuilder>
-    void append_literal(ConditionBuilder& condition, const urd::data<formalism::Literal<LiftedTag, F>>& literal)
-    { urd::append(urd::builder_of(condition.*formalism::condition_literals_of<ConditionBuilder, F, LiftedTag>, m_builder).elements, literal); }
+    template<formalism::FactKind F>
+    void append_literal(formalism::ConditionBuilder& condition, const urd::data<formalism::Literal<LiftedTag, F>>& literal)
+    { formalism::append_literal(condition, literal, m_builder); }
 
-    template<formalism::FactKind F, typename ConditionBuilder>
-    void append_literal(ConditionBuilder& condition, urd::index<formalism::Atom<LiftedTag, F>> atom)
+    template<formalism::FactKind F>
+    void append_literal(formalism::ConditionBuilder& condition, urd::index<formalism::Atom<LiftedTag, F>> atom)
     { append_literal(condition, urd::data<formalism::Literal<LiftedTag, F>>(atom, true)); }
 
     /// Appends the selected literals of the source.
-    template<typename ConditionBuilder, typename Select>
-    void append_literals(ConditionBuilder& condition, ConditionView source, Select select)
-    {
-        formalism::for_each_literal(source,
-                                    [&](const auto literal)
-                                    {
-                                        if (select(literal))
-                                            append_literal(condition, urd::record(literal));
-                                    });
-    }
+    template<typename Select>
+    void append_literals(formalism::ConditionBuilder& condition, ConditionView source, const Select& select)
+    { formalism::append_literals(condition, source, select, m_builder); }
 
-    template<typename ConditionBuilder>
-    void append_numeric_constraints(ConditionBuilder& condition, ConditionView source)
-    { urd::extend(urd::builder_of(condition.numeric_constraints, m_builder).elements, source.numeric_constraints()); }
+    void append_numeric_constraints(formalism::ConditionBuilder& condition, ConditionView source)
+    { formalism::append_numeric_constraints(condition, source, m_builder); }
 
     /// The condition over the variables with the literals that are added.
     template<typename VariableList, typename AddLiterals>
@@ -231,7 +224,7 @@ private:
 inline bool can_split(RuleView rule)
 {
     // ponytail: a cost term over the rule's variables keeps the rule whole; renumber the terms to split it too.
-    auto cost_parameters = urd::Store<urd::set<Variable>> {};
+    auto cost_parameters = urd::Set<Variable> {};
     for (const auto term : rule.cost().terms())
         formalism::collect_parameters(term, cost_parameters);
     return !(rule.fluent_heads().empty() && rule.derived_heads().empty()) && rule.body().numeric_constraints().empty() && cost_parameters.empty();

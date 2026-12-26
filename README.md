@@ -25,13 +25,11 @@ Pytyr is available at [PyPI](https://pypi.org/project/pytyr/) and can be install
 The Python interface for implementing search algorithms is:
 
 ```py
-from pypddl.formalism import ParserOptions
 import pytyr.formalism as formalism
 import pytyr.planning.lifted as lifted  # pytyr.planning.ground also exists
 
-parser_options = ParserOptions()
-parser = formalism.Parser("domain.pddl", parser_options)
-task = lifted.Task(parser.parse_task("problem.pddl", parser_options))
+parser = formalism.Parser("domain.pddl")
+task = lifted.Task(parser.parse_task("problem.pddl"))
 
 axiom_evaluator = lifted.AxiomEvaluator(task)
 state_repository = lifted.StateRepository(task)
@@ -40,12 +38,33 @@ successor_generator = lifted.SuccessorGenerator(task)
 initial_node = state_repository.initial_node(axiom_evaluator)
 ```
 
-### Simple
+### Solve a task
+
+The off-the-shelf searches run in the deterministic environment, which generates a task's successors;
+[Generate successors](#generate-successors) describes all environments. Each option is a keyword with a default. Ctrl-C
+ends a search with `KeyboardInterrupt`.
+
+```py
+from pytyr.planning import SearchBudget
+from pytyr.planning.lifted.deterministic import gbfs_lazy
+
+result = gbfs_lazy.find_solution(
+    lifted.deterministic.Environment(task),  # over services of its own
+    lifted.FFRPGHeuristic(task),
+    gbfs_lazy.Options(random_seed=1, search_budget=SearchBudget(max_time=300.0)),  # seconds
+)
+if result.plan is not None:
+    print(result.plan)
+    for step in result.plan:  # also len(result.plan) and result.plan[0]
+        action, node = step.label().binding(), step.node()  # no action (None) for timed initial literals
+```
+
+### Generate successors
 
 An environment says what nature does once a transition is chosen. Each is a class built from the successor generator,
-the state repository and the axiom evaluator; building one checks that the task fits it (`ValueError` otherwise). It
-generates (`successors`, `for_each_successor`, `successor`) and has its successor types; everything else is done by the
-objects it was built from.
+the state repository and the axiom evaluator, or from the task alone; building one checks that the task fits it
+(`ValueError` otherwise). It generates (`successors`, `for_each_successor`, `successor`) and has its successor types;
+everything else is done by the objects it was built from.
 
 - `deterministic`: nothing; a task without `oneof` and probabilistic effects, temporal ones included. Each successor is
   a labeled node, its label a transition (an action applied or started, a durative action ended, the next timed initial
@@ -97,7 +116,7 @@ for successor in by_kind.general:
             node, probability = outcome.node(), outcome.probability()
 ```
 
-### Expert
+### Generate successors step by step
 
 The steps apart, for implementing an algorithm. `for_each_successor` generates: it calls back with each successor, its
 states not yet closed under the axioms, its label its transition (borrowed during the call); a deterministic
@@ -168,10 +187,10 @@ Each component of a state is a list to iterate over; atoms and function terms na
 state = initial_node.state()
 
 for atom in state.static_atoms():  # also fluent_atoms() and derived_atoms()
-    name, objects = atom.predicate().name(), [obj.name() for obj in atom.row().resolve_objects()]
+    name, objects = atom.predicate().name(), [obj.name() for obj in atom.objects()]
 
 for term, value in state.fluent_fterm_values():  # also static_fterm_values()
-    name, objects = term.function().name(), [obj.name() for obj in term.row().resolve_objects()]
+    name, objects = term.function().name(), [obj.name() for obj in term.objects()]
 
 for open_action in state.timeline().open():  # temporal: the durative actions started and not yet ended
     action, start = open_action.action(), int(open_action.start())
@@ -197,8 +216,9 @@ The C++ interface for implementing search algorithms is:
 ```cpp
 #include <tyr/tyr.hpp>
 
-using Kind = tyr::LiftedTag;
+using namespace tyr;
 using namespace tyr::planning;
+using Kind = LiftedTag;
 
 auto parser = tyr::formalism::Parser("domain.pddl");
 auto task = Task<Kind>::create(parser.parse_task("problem.pddl"));
@@ -210,7 +230,28 @@ auto successor_generator = SuccessorGenerator<Kind>::create(task);
 const auto root = state_repository->initial_node(*axiom_evaluator);
 ```
 
-### Simple
+### Solve a task
+
+The off-the-shelf searches run in the deterministic environment, which generates a task's successors;
+[Generate successors](#generate-successors-1) describes all environments.
+
+```cpp
+auto environment = Environment<DeterministicTag, Kind>(task);  // over services of its own
+auto heuristic = FFRPGHeuristic<Kind>::create(task);
+auto options = gbfs_lazy::Options<Kind> {};
+options.random_seed = 1;
+options.search_budget.max_time = std::chrono::minutes(5);
+
+const auto result = gbfs_lazy::find_solution(environment, *heuristic, options);
+if (result.plan)
+{
+    fmt::print("{}\n", *result.plan);
+    for (const auto step : *result.plan)  // also result.plan->size() and (*result.plan)[0]
+        const auto action = step.label().binding();  // no action (std::nullopt) for timed initial literals
+}
+```
+
+### Generate successors
 
 The environments are `Environment<E, Kind>` with `E` one of `DeterministicTag`, `NondeterministicTag`,
 `ProbabilisticTag` and `GeneralTag`, as in Python; constructing one that does not fit the task throws
@@ -269,7 +310,7 @@ for (const auto& successor : by_kind.general)
         }
 ```
 
-### Expert
+### Generate successors step by step
 
 ```cpp
 auto successors = std::vector<SuccessorBuilder<DeterministicTag, Kind>> {};
@@ -334,17 +375,17 @@ namespace formalism = tyr::formalism;
 
 const auto state = root.state().unpack();
 
-for (const auto atom : state.atoms<formalism::StaticTag>())  // also FluentTag and DerivedTag
+for (const auto atom : state.atoms(formalism::StaticTag {}))  // also FluentTag and DerivedTag
 {
     const auto name = atom.predicate().name().str();
-    for (const auto object : atom.row().template resolve<formalism::Object>())
+    for (const auto object : atom.objects())
         const auto object_name = object.name().str();
 }
 
-for (const auto& [term, value] : state.fterm_values<formalism::FluentTag>())  // also StaticTag
+for (const auto& [term, value] : state.fterm_values(formalism::FluentTag {}))  // also StaticTag
 {
     const auto name = term.function().name().str();
-    for (const auto object : term.row().template resolve<formalism::Object>())
+    for (const auto object : term.objects())
         const auto object_name = object.name().str();
 }
 
@@ -387,9 +428,9 @@ const auto metric = root.metric();
 
 Tyr consumes native dependencies from Python packages:
 
-- `pyyggdrasil >= 0.18.0, < 0.19` for shared third-party native dependencies.
-- `pyvefr >= 0.8.0, < 0.9` for vefr's graph algorithms (k-clique enumeration in k-partite graphs).
-- `pypddl >= 1.19.0, < 1.20` for Loki's PDDL parser library, headers, and CMake package.
+- `pyyggdrasil >= 0.19.0, < 0.20` for shared third-party native dependencies.
+- `pyvefr >= 0.9.0, < 0.10` for vefr's graph algorithms (k-clique enumeration in k-partite graphs).
+- `pypddl >= 1.20.0, < 1.21` for Loki's PDDL parser library, headers, and CMake package.
 - `pypddl-datasets >= 0.0.22, < 0.1` for the PDDL benchmark data used by the C++ tests and benchmarks (resolved from its cache at CMake configure time).
 
 The shared workspace layout, layered install order, and the common
@@ -403,7 +444,7 @@ Install Tyr's native dependency providers into the active Python environment,
 then configure CMake with their native prefixes:
 
 ```console
-python -m pip install 'pyyggdrasil>=0.18.0,<0.19' 'pyvefr>=0.8.0,<0.9' 'pybrokkr>=0.5.0,<0.6' 'pypddl>=1.19.0,<1.20' 'pypddl-datasets>=0.0.22,<0.1'
+python -m pip install 'pyyggdrasil>=0.19.0,<0.20' 'pyvefr>=0.9.0,<0.10' 'pybrokkr>=0.5.1,<0.6' 'pypddl>=1.20.0,<1.21' 'pypddl-datasets>=0.0.24,<0.1'
 
 cmake -S . -B build \
   -DPython_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"
@@ -436,7 +477,10 @@ CMake options:
 | `TYR_USE_LLD` | `ON` | Use LLVM `lld` with Clang when available. |
 | `TYR_ENABLE_LTO` | `ON` | Enable link-time optimization for Release builds. |
 | `TYR_PGO` | `OFF` | Profile-guided optimization of Release builds with GCC: `GENERATE` a profile in `TYR_PGO_DIR`, or `USE` it. |
-| `TYR_STATE_STORAGE_POLICY` | `TreeBitset` | State storage backend; accepted values are `TreeVector`, `TreeBitset`, `Hashset`, and `JointHashset`. `TreeBitset` stores fluent facts and derived atoms as position-stable bitset trees and inserts successors as deltas to their parent. `TreeVector` and `Hashset` store them as vectors, as trees with shared structure or whole in hash tables. `JointHashset` stores each state's fluent facts and then its derived atoms in one vector, whole in a hash table. |
+| `TYR_STATE_STRUCTURAL_SHARING` | `ON` | Store ground and lifted states as trees that share structure, inserting a successor as the changes to its parent where possible. `OFF` stores them whole in hash tables. |
+| `TYR_STATE_TREE_ARITY` | `4` | Children per node of those trees: a power of two from `2` to `256`. Without effect where `TYR_STATE_STRUCTURAL_SHARING` is `OFF`. |
+| `TYR_LIFTED_STATE_ENCODING` | `Dense` | Encoding of a lifted state's fluent facts and derived atoms: `Dense` as bitsets, `Sparse` as lists of the true atoms. Ground states are always dense. |
+| `TYR_STATE_JOINT_ROWS` | `OFF` | Store a state's fluent facts and then its derived atoms in one row of a hash table, where otherwise each is stored on its own and shared among states. Needs `TYR_STATE_STRUCTURAL_SHARING=OFF` and `TYR_LIFTED_STATE_ENCODING=Sparse`. |
 
 `Repository(parent_repository=None)` makes a repository layer over `parent_repository` (none: a root).
 

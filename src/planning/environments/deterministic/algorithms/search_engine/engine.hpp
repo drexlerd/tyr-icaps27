@@ -19,6 +19,7 @@
 #include "tyr/planning/heuristics/heuristic.hpp"
 #include "tyr/planning/nodes/metric.hpp"
 #include "tyr/planning/nodes/node_view.hpp"
+#include "tyr/planning/require_same_task.hpp"
 #include "tyr/planning/states/state_builder.hpp"
 #include "tyr/planning/states/state_repository.hpp"
 #include "tyr/planning/states/worker_state_index.hpp"
@@ -125,7 +126,7 @@ public:
             environment(successor_generator, state_repository, axiom_evaluator),
             heuristic(std::move(heuristic_)),
             search(*heuristic, options),
-            rng(options.random_seed + static_cast<ygg::uint_t>(index.value)),
+            rng(options.random_seed + index.value),
             pruning_strategy(std::move(pruning_strategy_)),
             goal_strategy(std::move(goal_strategy_)),
             event_handler(std::move(event_handler_))
@@ -137,7 +138,7 @@ public:
         /// The search node of a state, created on demand.
         SearchNode& search_node(urd::index<State<Kind>> state)
         {
-            const auto i = static_cast<ygg::uint_t>(search_node_index(state).value);
+            const auto i = search_node_index(state).value;
             if (i >= search_nodes.size())
                 search_nodes.resize(i + 1);
             return search_nodes[i];
@@ -146,14 +147,14 @@ public:
         urd::index<Worker> index;
         size_t num_state_owners { 1 };
         StateRepositoryPtr<Kind> state_repository;
-        urd::Store<urd::sequence<StateRepositoryPtr<Kind>>> registration_repositories;
+        urd::Sequence<StateRepositoryPtr<Kind>> registration_repositories;
         AxiomEvaluatorPtr<Kind> axiom_evaluator;
         SuccessorGeneratorPtr<Kind> successor_generator;
         /// The worker's deterministic environment over its services: what generates its nodes' successors.
         Environment<DeterministicTag, Kind> environment;
         HeuristicPtr<Kind> heuristic;
         SearchPolicy search;
-        urd::Store<urd::sequence<SearchNode>, urd::stable_refs> search_nodes;
+        urd::Sequence<SearchNode, urd::stable_refs> search_nodes;
         WorkerExecutionState execution;
         std::mt19937_64 rng;
         PruningStrategyPtr<Kind> pruning_strategy;
@@ -254,8 +255,7 @@ private:
         m_start_node_repository(environment.state_repository().get()),
         m_execution(options.random_seed),
         m_workers(environment, heuristic, options, m_event_handler)
-    {
-    }
+    { require_same_task<Kind>("find_solution(...): the heuristic belongs to a different task.", *environment.state_repository(), heuristic); }
 
     SearchResult<Kind> run(Environment<DeterministicTag, Kind>& environment)
     {
@@ -311,7 +311,6 @@ private:
             auto plan = PlanBuilder<DeterministicTag, Kind>();
             urd::builder_of(plan.start_node, m_start_node_repository->builders()) = built_node<Kind>(start_node());
             m_result.plan.emplace(std::move(plan), m_start_node_repository);
-            m_result.goal_node = OwnedNodeBuilderView<Kind>(keyed_node<Kind>(m_result.plan->goal_node()), m_start_node_repository);
             return SearchStatus::SOLVED;
         }
 
@@ -367,15 +366,13 @@ private:
         {
             const auto goal = m_execution.goal();
             assert(goal);
-            auto [plan, goal_node] = [&]
+            m_result.plan = [&]
             {
                 if constexpr (requires { m_execution.reconstruct_solution(*this, *goal); })
                     if (m_execution.distributed())
                         return m_execution.reconstruct_solution(*this, *goal);
                 return m_workers.reconstruct_solution(*goal, *m_options);
             }();
-            m_result.plan = std::move(plan);
-            m_result.goal_node = std::move(goal_node);
         }
         return status;
     }
@@ -550,7 +547,7 @@ private:
         auto options = SuccessorOptions<Kind> {};
         options.stop = [this] { return !m_execution.running(); };
         if (m_options->shuffle_successors)
-            options.arrange = [&worker](std::span<const TransitionLabel<Kind>> /*labels*/, urd::Store<urd::sequence<std::size_t>>& order)
+            options.arrange = [&worker](std::span<const TransitionLabel<Kind>> /*labels*/, urd::Sequence<std::size_t>& order)
             { ygg::portable_shuffle(order.begin(), order.end(), worker.rng); };
 
         // Passed by reference (std::ref): a std::function of the lambda itself would allocate for its captures.

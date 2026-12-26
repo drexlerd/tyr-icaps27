@@ -21,21 +21,9 @@ namespace tyr::datalog
 /// once per kind, a mutable kind more is one more tag here.
 using MutableTags = boost::mp11::mp_list<formalism::FluentTag, formalism::DerivedTag>;
 
-namespace details
-{
-template<template<typename> class M, typename Tags>
-struct FamilyOver;
-
-template<template<typename> class M, typename... Fs>
-struct FamilyOver<M, boost::mp11::mp_list<Fs...>>
-{
-    using type = ygg::Family<M, Fs...>;
-};
-}
-
-/// One M<F> for each mutable fact kind F (MutableTags), reached by get<F>().
+/// One M<F> for each mutable fact kind F (MutableTags), reached by get(F {}).
 template<template<typename> class M>
-using MutableFamily = typename details::FamilyOver<M, MutableTags>::type;
+using MutableFamily = ygg::TagFamily<M, MutableTags>;
 
 template<formalism::FactKind T>
 class PredicateAssignmentSet;
@@ -55,12 +43,6 @@ template<formalism::FactKind T>
 struct TaggedFactSets;
 
 class FactSets;
-
-enum class SchedulerIterationTrigger : std::uint8_t
-{
-    AnnotationImproved,
-    FactChanged
-};
 
 /// What a witness names as the rule instance that derived a fact: a ground rule is its own instance, a lifted one is
 /// instantiated by a binding of its variables, its (rule, objects) row.

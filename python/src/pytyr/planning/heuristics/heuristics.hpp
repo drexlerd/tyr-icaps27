@@ -6,6 +6,7 @@
 
 #include "pytyr/planning/module.hpp"
 
+#include <concepts>
 #include <memory>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/optional.h>
@@ -44,13 +45,13 @@ public:
     HeuristicPtr<Kind> make_worker() const override { NB_OVERRIDE_PURE(make_worker); }
 
     /// A Python override returns None or a set; the set is kept here so the returned pointer stays valid until the next call.
-    const urd::Store<urd::set<formalism::ActionRowView>>* relaxed_plan() const override
+    const urd::Set<formalism::ActionRowView>* relaxed_plan() const override
     {
         constexpr uint64_t nb_hash = nanobind::detail::str_hash("relaxed_plan");
         nanobind::detail::ticket nb_ticket(nb_trampoline, "relaxed_plan", nb_hash, false);
         if (!nb_ticket.key.is_valid())
             return Base::relaxed_plan();
-        m_relaxed_plan = nb::cast<std::optional<urd::Store<urd::set<formalism::ActionRowView>>>>(nb_trampoline.base().attr(nb_ticket.key)());
+        m_relaxed_plan = nb::cast<std::optional<urd::Set<formalism::ActionRowView>>>(nb_trampoline.base().attr(nb_ticket.key)());
         return m_relaxed_plan ? &*m_relaxed_plan : nullptr;
     }
 
@@ -58,7 +59,7 @@ private:
     // The inherited constructors keep the access of the base constructors.
     NB_TRAMPOLINE(Base);
 
-    mutable std::optional<urd::Store<urd::set<formalism::ActionRowView>>> m_relaxed_plan;
+    mutable std::optional<urd::Set<formalism::ActionRowView>> m_relaxed_plan;
 };
 
 template<TaskKind Kind>
@@ -69,6 +70,7 @@ void bind_heuristic(nb::module_& m, const std::string& name)
 
     nb::class_<T, PyHeuristic<Kind>>(m, name.c_str())  //
         .def(nb::init<>())
+        .def("task", &T::task, nb::rv_policy::reference_internal, "The task it was made for, or None if it evaluates the states of any.")
         .def("set_goal", &T::set_goal, "goal"_a)
         .def("evaluate",
              &T::evaluate,
@@ -78,7 +80,7 @@ void bind_heuristic(nb::module_& m, const std::string& name)
              nb::call_guard<nb::gil_scoped_release>())
         // An optional, not the pointer: nanobind writes `| None` into the signature only for std::optional.
         .def("relaxed_plan",
-             [](const T& self) -> std::optional<urd::Store<urd::set<formalism::ActionRowView>>>
+             [](const T& self) -> std::optional<urd::Set<formalism::ActionRowView>>
              {
                  const auto* plan = self.relaxed_plan();
                  return plan ? std::optional(*plan) : std::nullopt;
@@ -103,14 +105,17 @@ void bind_goal_count_heuristic(nb::module_& m, const std::string& name)
         .def(nb::init<std::shared_ptr<const Task<Kind>>>(), nb::arg("task"));
 }
 
-/// The RPG and LM-cut heuristics share one constructor signature.
+/// The RPG heuristics and LM-cut, which has no rules to split.
 template<TaskKind Kind, typename T>
 void bind_task_heuristic(nb::module_& m, const std::string& name)
 {
     using namespace nb::literals;
 
-    nb::class_<T, Heuristic<Kind>>(m, name.c_str())  //
-        .def(nb::init<TaskPtr<Kind>, CostMode>(), "task"_a, "cost_mode"_a = CostMode::UNIT);
+    auto cls = nb::class_<T, Heuristic<Kind>>(m, name.c_str());
+    if constexpr (std::constructible_from<T, TaskPtr<Kind>, CostMode, bool>)
+        cls.def(nb::init<TaskPtr<Kind>, CostMode, bool>(), "task"_a, "cost_mode"_a = CostMode::UNIT, "split_rules"_a = true);
+    else
+        cls.def(nb::init<TaskPtr<Kind>, CostMode>(), "task"_a, "cost_mode"_a = CostMode::UNIT);
 }
 
 }  // namespace tyr::planning

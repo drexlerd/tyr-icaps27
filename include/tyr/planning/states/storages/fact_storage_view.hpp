@@ -33,12 +33,12 @@ private:
     [[nodiscard]] const V& self() const noexcept { return static_cast<const V&>(*this); }
 
 public:
-    [[nodiscard]] decltype(auto) values() const noexcept { return self().template member<&urd::record_of<V>::values>(); }
+    [[nodiscard]] decltype(auto) values() const noexcept { return member<&record_of<V>::values>(*this); }
 
     [[nodiscard]] ::tyr::formalism::FDRValue get(urd::index<::tyr::formalism::FDRVariable<::tyr::formalism::FluentTag>> index) const
     {
-        assert(static_cast<ygg::uint_t>(index.value) < values().size());
-        return ::tyr::formalism::FDRValue(values()[static_cast<ygg::uint_t>(index.value)]);
+        assert(index.value < values().size());
+        return ::tyr::formalism::FDRValue(values()[index.value]);
     }
 
     /// The number of variables, as resized to the task's.
@@ -89,10 +89,10 @@ private:
     [[nodiscard]] const V& self() const noexcept { return static_cast<const V&>(*this); }
 
 public:
-    [[nodiscard]] decltype(auto) indices() const noexcept { return self().template member<&urd::record_of<V>::indices>(); }
+    [[nodiscard]] decltype(auto) indices() const noexcept { return member<&record_of<V>::indices>(*this); }
 
     [[nodiscard]] ::tyr::formalism::FDRValue get(urd::index<::tyr::formalism::FDRVariable<::tyr::formalism::FluentTag>> index) const
-    { return ::tyr::formalism::FDRValue(indices().contains(static_cast<ygg::uint_t>(index.value))); }
+    { return ::tyr::formalism::FDRValue(indices().contains(index.value)); }
 
     /// One past the last variable set: variables past it are none.
     [[nodiscard]] std::size_t num_variables() const { return indices().significant_words().size_bytes() * CHAR_BIT; }

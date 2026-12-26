@@ -44,6 +44,9 @@ public:
     Heuristic() = default;
     virtual ~Heuristic() = default;
 
+    /// The task it was made for, or nullptr if it evaluates the states of any. A search of another task refuses it.
+    [[nodiscard]] virtual const Task<Kind>* task() const noexcept { return nullptr; }
+
     virtual void set_goal(formalism::ConjunctiveConditionView<GroundTag> goal) = 0;
 
     virtual ygg::float_t evaluate(const V& state) = 0;
@@ -52,7 +55,7 @@ public:
 
     /// The relaxed plan of the last evaluation, or nullptr if this heuristic does not compute one. An empty plan (e.g. in a goal state or a dead end) is
     /// not nullptr. Searches decide which actions to prefer from it.
-    [[nodiscard]] virtual const urd::Store<urd::set<formalism::ActionRowView>>* relaxed_plan() const { return nullptr; }
+    [[nodiscard]] virtual const urd::Set<formalism::ActionRowView>* relaxed_plan() const { return nullptr; }
 
     virtual void print_summary([[maybe_unused]] size_t verbosity) const {}
 

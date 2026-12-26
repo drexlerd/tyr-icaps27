@@ -32,15 +32,15 @@ namespace
 
 /// The objects `atom` binds the rigid variables of `part` to, or nullopt if it does not match the part: same arity,
 /// equal constants, repeated variables bound consistently, and every rigid variable bound.
-std::optional<urd::Store<urd::sequence<urd::index<Object>>>>
+std::optional<urd::Sequence<urd::index<Object>>>
 extract_rigid_values(InvariantView inv, AtomView<LiftedTag, FluentTag> part, AtomView<GroundTag, FluentTag> atom)
 {
     const auto terms = part.terms();
-    const auto objects = atom.row().template resolve<::tyr::formalism::Object>();
+    const auto objects = atom.objects();
     if (terms.size() != objects.size())
         return std::nullopt;
 
-    auto binding = urd::Store<urd::sequence<std::optional<urd::index<Object>>>>(inv.num_rigid_variables() + inv.num_counted_variables());
+    auto binding = urd::Sequence<std::optional<urd::index<Object>>>(inv.num_rigid_variables() + inv.num_counted_variables());
     for (std::size_t position = 0; position < terms.size(); ++position)
     {
         const auto object = objects[static_cast<std::ptrdiff_t>(position)].index();
@@ -69,7 +69,7 @@ extract_rigid_values(InvariantView inv, AtomView<LiftedTag, FluentTag> part, Ato
             return std::nullopt;
     }
 
-    auto rigid_values = urd::Store<urd::sequence<urd::index<Object>>> {};
+    auto rigid_values = urd::Sequence<urd::index<Object>> {};
     rigid_values.reserve(inv.num_rigid_variables());
     for (std::size_t i = 0; i < inv.num_rigid_variables(); ++i)
     {
@@ -85,14 +85,11 @@ extract_rigid_values(InvariantView inv, AtomView<LiftedTag, FluentTag> part, Ato
 struct InstanceGroup : urd::compared_by_identity<InstanceGroup>
 {
     size_t inv_index;
-    urd::Store<urd::sequence<urd::index<Object>>> rigid_values;
+    urd::Sequence<urd::index<Object>> rigid_values;
     AtomViewList<GroundTag, FluentTag> atoms;
     size_t num_initial_atoms = 0;
 
-    InstanceGroup(size_t inv_index_, urd::Store<urd::sequence<urd::index<Object>>> rigid_values_) :
-        inv_index(inv_index_),
-        rigid_values(std::move(rigid_values_)),
-        atoms()
+    InstanceGroup(size_t inv_index_, urd::Sequence<urd::index<Object>> rigid_values_) : inv_index(inv_index_), rigid_values(std::move(rigid_values_)), atoms()
     {
     }
 
@@ -102,9 +99,9 @@ struct InstanceGroup : urd::compared_by_identity<InstanceGroup>
 struct GroupKey : urd::compared_by_identity<GroupKey>
 {
     size_t invariant_index;
-    urd::Store<urd::sequence<urd::index<Object>>> rigid_values;
+    urd::Sequence<urd::index<Object>> rigid_values;
 
-    GroupKey(size_t invariant_index_, urd::Store<urd::sequence<urd::index<Object>>> rigid_values_) :
+    GroupKey(size_t invariant_index_, urd::Sequence<urd::index<Object>> rigid_values_) :
         invariant_index(invariant_index_),
         rigid_values(std::move(rigid_values_))
     {
@@ -115,8 +112,8 @@ struct GroupKey : urd::compared_by_identity<GroupKey>
 
 bool structural_less(AtomView<GroundTag, FluentTag> lhs, AtomView<GroundTag, FluentTag> rhs)
 {
-    const auto lhs_key = std::tuple(lhs.predicate(), lhs.row().template resolve<::tyr::formalism::Object>());
-    const auto rhs_key = std::tuple(rhs.predicate(), rhs.row().template resolve<::tyr::formalism::Object>());
+    const auto lhs_key = std::tuple(lhs.predicate(), lhs.objects());
+    const auto rhs_key = std::tuple(rhs.predicate(), rhs.objects());
 
     return urd::Less<std::remove_cvref_t<decltype(lhs_key)>> {}(lhs_key, rhs_key);
 }
@@ -130,7 +127,7 @@ bool structural_less(const AtomViewList<GroundTag, FluentTag>& lhs, const AtomVi
                                         [](const auto lhs_atom, const auto rhs_atom) { return structural_less(lhs_atom, rhs_atom); });
 }
 
-using AtomSet = urd::Store<urd::set<urd::index<Atom<GroundTag, FluentTag>>>, urd::dense>;
+using AtomSet = urd::Set<urd::index<Atom<GroundTag, FluentTag>>, urd::dense>;
 
 AtomViewList<GroundTag, FluentTag> uncovered_atoms(const InstanceGroup& group, const AtomSet& covered)
 {
@@ -167,25 +164,25 @@ bool uncovered_structural_less(const InstanceGroup& lhs, const InstanceGroup& rh
 
 /// Every instance of every invariant with at least one reachable atom, in one pass over the atoms. An atom joins the
 /// instance its rigid values determine; parts of one invariant have distinct predicates, so instances do not overlap.
-urd::Store<urd::sequence<InstanceGroup>> instantiate_groups(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
-                                                            const AtomViewList<GroundTag, FluentTag>& all_atoms,
-                                                            const InvariantViewList& invariants)
+urd::Sequence<InstanceGroup> instantiate_groups(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
+                                                const AtomViewList<GroundTag, FluentTag>& all_atoms,
+                                                const InvariantViewList& invariants)
 {
     auto is_initial = AtomSet {};
     for (const auto atom : initial_atoms)
     {
-        if (static_cast<ygg::uint_t>(atom.index().value) >= all_atoms.size())
+        if (atom.index().value >= all_atoms.size())
             throw std::invalid_argument("initial_atoms must be among all_atoms");
         is_initial.insert(atom.index());
     }
 
-    auto predicates = urd::Store<urd::sequence<urd::Store<urd::set<PredicateView<FluentTag>>>>>(invariants.size());
+    auto predicates = urd::Sequence<urd::Set<PredicateView<FluentTag>>>(invariants.size());
     for (size_t inv_index = 0; inv_index < invariants.size(); ++inv_index)
         for (const auto part : invariants[inv_index].atoms())
             predicates[inv_index].insert(part.predicate());
 
-    auto groups = urd::Store<urd::sequence<InstanceGroup>> {};
-    auto group_index = urd::Store<urd::map<GroupKey, size_t>, urd::sorted> {};
+    auto groups = urd::Sequence<InstanceGroup> {};
+    auto group_index = urd::Map<GroupKey, size_t, urd::sorted> {};
 
     for (const auto atom : all_atoms)
     {
@@ -230,7 +227,7 @@ size_t compute_uncovered_coverage(const InstanceGroup& group, const AtomSet& cov
     return std::ranges::count_if(group.atoms, [&](const auto atom) { return !covered.contains(atom.index()); });
 }
 
-std::optional<size_t> select_best_group(const urd::Store<urd::sequence<InstanceGroup>>& groups, const AtomSet& covered)
+std::optional<size_t> select_best_group(const urd::Sequence<InstanceGroup>& groups, const AtomSet& covered)
 {
     std::optional<size_t> best_group_index;
     size_t best_coverage = 0;
@@ -267,20 +264,19 @@ MutexGroup make_group(const InvariantViewList& invariants, const InstanceGroup& 
     return MutexGroup { invariants[group.inv_index], std::move(objects), std::move(atoms) };
 }
 
-void add_single_atom_groups(const AtomViewList<GroundTag, FluentTag>& all_atoms, const AtomSet& covered, urd::Store<urd::sequence<MutexGroup>>& result)
+void add_single_atom_groups(const AtomViewList<GroundTag, FluentTag>& all_atoms, const AtomSet& covered, urd::Sequence<MutexGroup>& result)
 {
     for (const auto atom : all_atoms)
         if (!covered.contains(atom.index()))
             result.push_back(make_single_atom_group(atom));
 }
 
-urd::Store<urd::sequence<MutexGroup>> choose_groups_greedily(const InvariantViewList& invariants,
-                                                             const urd::Store<urd::sequence<InstanceGroup>>& groups,
-                                                             const AtomViewList<GroundTag, FluentTag>& all_atoms)
+urd::Sequence<MutexGroup>
+choose_groups_greedily(const InvariantViewList& invariants, const urd::Sequence<InstanceGroup>& groups, const AtomViewList<GroundTag, FluentTag>& all_atoms)
 {
     auto covered = AtomSet {};
 
-    urd::Store<urd::sequence<MutexGroup>> result;
+    urd::Sequence<MutexGroup> result;
     result.reserve(groups.size() + all_atoms.size());
 
     while (covered.size() < all_atoms.size())
@@ -306,15 +302,15 @@ urd::Store<urd::sequence<MutexGroup>> choose_groups_greedily(const InvariantView
 void check_atoms_are_indexed_densely(const AtomViewList<GroundTag, FluentTag>& all_atoms)
 {
     for (ygg::uint_t i = 0; i < all_atoms.size(); ++i)
-        if (static_cast<ygg::uint_t>(all_atoms[i].index().value) != i)
+        if (all_atoms[i].index().value != i)
             throw std::invalid_argument("all_atoms must be the fluent atoms ordered by index, without gaps");
 }
 
 }  // namespace
 
-urd::Store<urd::sequence<MutexGroup>> compute_mutex_groups(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
-                                                           const AtomViewList<GroundTag, FluentTag>& all_atoms,
-                                                           const InvariantViewList& invariants)
+urd::Sequence<MutexGroup> compute_mutex_groups(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
+                                               const AtomViewList<GroundTag, FluentTag>& all_atoms,
+                                               const InvariantViewList& invariants)
 {
     check_atoms_are_indexed_densely(all_atoms);
 
@@ -326,9 +322,9 @@ urd::Store<urd::sequence<MutexGroup>> compute_mutex_groups(const AtomViewList<Gr
     return choose_groups_greedily(invariants, groups, all_atoms);
 }
 
-urd::Store<urd::sequence<MutexGroup>> compute_mutex_groups_in_order(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
-                                                                    const AtomViewList<GroundTag, FluentTag>& all_atoms,
-                                                                    const InvariantViewList& invariant_order)
+urd::Sequence<MutexGroup> compute_mutex_groups_in_order(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
+                                                        const AtomViewList<GroundTag, FluentTag>& all_atoms,
+                                                        const InvariantViewList& invariant_order)
 {
     check_atoms_are_indexed_densely(all_atoms);
 
@@ -336,7 +332,7 @@ urd::Store<urd::sequence<MutexGroup>> compute_mutex_groups_in_order(const AtomVi
     // The invariant index is the position in the order, so this visits the invariants in order.
     std::sort(groups.begin(), groups.end(), deterministic_group_less);
 
-    urd::Store<urd::sequence<MutexGroup>> result;
+    urd::Sequence<MutexGroup> result;
     result.reserve(groups.size() + all_atoms.size());
 
     auto covered = AtomSet {};
@@ -366,9 +362,9 @@ urd::Store<urd::sequence<MutexGroup>> compute_mutex_groups_in_order(const AtomVi
     return result;
 }
 
-urd::Store<urd::sequence<MutexGroup>> compute_all_mutex_groups(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
-                                                               const AtomViewList<GroundTag, FluentTag>& all_atoms,
-                                                               const InvariantViewList& invariants)
+urd::Sequence<MutexGroup> compute_all_mutex_groups(const AtomViewList<GroundTag, FluentTag>& initial_atoms,
+                                                   const AtomViewList<GroundTag, FluentTag>& all_atoms,
+                                                   const InvariantViewList& invariants)
 {
     check_atoms_are_indexed_densely(all_atoms);
 
@@ -376,33 +372,33 @@ urd::Store<urd::sequence<MutexGroup>> compute_all_mutex_groups(const AtomViewLis
     erase_if(groups, [](const InstanceGroup& group) { return group.num_initial_atoms > 1 || group.atoms.size() < 2; });
     std::sort(groups.begin(), groups.end(), deterministic_group_less);
 
-    auto result = urd::Store<urd::sequence<MutexGroup>> {};
+    auto result = urd::Sequence<MutexGroup> {};
     result.reserve(groups.size());
     for (auto& group : groups)
         result.push_back(make_group(invariants, group, std::move(group.atoms)));
     return result;
 }
 
-urd::Store<urd::sequence<AtomViewList<GroundTag, FluentTag>>> choose_mutex_groups(const PlanningDomain& planning_domain,
-                                                                                  Repository& repository,
-                                                                                  const AtomViewList<GroundTag, FluentTag>& initial_atoms,
-                                                                                  const AtomViewList<GroundTag, FluentTag>& fluent_atoms,
-                                                                                  const std::optional<InvariantViewList>& invariant_order,
-                                                                                  const urd::Store<urd::set<AtomView<GroundTag, FluentTag>>>& added)
+urd::Sequence<AtomViewList<GroundTag, FluentTag>> choose_mutex_groups(const PlanningDomain& planning_domain,
+                                                                      Repository& repository,
+                                                                      const AtomViewList<GroundTag, FluentTag>& initial_atoms,
+                                                                      const AtomViewList<GroundTag, FluentTag>& fluent_atoms,
+                                                                      const std::optional<InvariantViewList>& invariant_order,
+                                                                      const urd::Set<AtomView<GroundTag, FluentTag>>& added)
 {
-    auto groups = urd::Store<urd::sequence<MutexGroup>> {};
+    auto groups = urd::Sequence<MutexGroup> {};
     if (!invariant_order.has_value())
     {
-        groups = compute_mutex_groups(initial_atoms, fluent_atoms, synthesize_invariants(planning_domain.domain(), repository));
+        groups = compute_mutex_groups(initial_atoms, fluent_atoms, synthesize_invariants(planning_domain.view(), repository));
     }
     else
     {
         if (!invariant_order->empty())
-            validate_invariant_order(*invariant_order, synthesize_invariants(planning_domain.domain(), repository), *planning_domain.repository());
+            validate_invariant_order(*invariant_order, synthesize_invariants(planning_domain.view(), repository), *planning_domain.repository());
         groups = compute_mutex_groups_in_order(initial_atoms, fluent_atoms, *invariant_order);
     }
 
-    auto result = urd::Store<urd::sequence<AtomViewList<GroundTag, FluentTag>>> {};
+    auto result = urd::Sequence<AtomViewList<GroundTag, FluentTag>> {};
     result.reserve(groups.size());
     for (auto& group : groups)
     {

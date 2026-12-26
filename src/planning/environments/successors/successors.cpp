@@ -16,6 +16,7 @@
 #include "tyr/planning/environments/successors/environment.hpp"
 #include "tyr/planning/nodes/metric.hpp"
 #include "tyr/planning/nodes/node_view.hpp"
+#include "tyr/planning/require_same_task.hpp"
 #include "tyr/planning/states/state_repository.hpp"
 #include "tyr/planning/successors/applicability_decl.hpp"
 #include "tyr/planning/successors/successor_generator.hpp"
@@ -74,10 +75,11 @@ void require(const SuccessorGeneratorPtr<Kind>& generator, const StateRepository
         throw std::invalid_argument(
             fmt::format("Environment: the {} environment is made from a successor generator, a state repository and an axiom evaluator.",
                         environment_name<E>()));
-    if (repository->task() != generator->task() || axiom_evaluator->task() != generator->task())
-        throw std::invalid_argument(
-            fmt::format("Environment: the {} environment's successor generator, state repository and axiom evaluator are not of one task.",
-                        environment_name<E>()));
+    require_same_task<Kind>(
+        fmt::format("Environment: the {} environment's successor generator, state repository and axiom evaluator are not of one task.", environment_name<E>()),
+        *generator,
+        *repository,
+        *axiom_evaluator);
     const auto task = generator->task()->task();
     if (!supports<E, Kind>(task))
     {
@@ -146,7 +148,7 @@ bool enumerate(SuccessorGenerator<Kind>& generator, const NodeBuilderView<Kind>&
     // repository's buffers.
     const auto& repository = node.context();
     auto& buffers = repository.buffers();
-    auto kept = buffers.template draw<urd::Store<urd::sequence<TransitionVariantBuilder<Kind>>>>();
+    auto kept = buffers.template draw<urd::Sequence<TransitionVariantBuilder<Kind>>>();
     const auto keep = [&](const TransitionLabel<Kind>& label)
     {
         kept->push_back(urd::record(label));
@@ -155,10 +157,10 @@ bool enumerate(SuccessorGenerator<Kind>& generator, const NodeBuilderView<Kind>&
     if (!for_each_label(generator, actions, keep))
         return false;
 
-    auto labels = buffers.template draw<urd::Store<urd::sequence<TransitionLabel<Kind>>>>();
+    auto labels = buffers.template draw<urd::Sequence<TransitionLabel<Kind>>>();
     for (const auto& transition : *kept)
         labels->push_back(TransitionLabel<Kind>(&transition, &repository));
-    auto order = buffers.template draw<urd::Store<urd::sequence<std::size_t>>>();
+    auto order = buffers.template draw<urd::Sequence<std::size_t>>();
     order->resize(labels->size());
     std::iota(order->begin(), order->end(), std::size_t { 0 });
     options.arrange(std::span<const TransitionLabel<Kind>>(*labels), *order);
@@ -360,7 +362,7 @@ void require_initial_node(const NodeBuilderView<Kind>& node,
     if (!initial)
         return;
     const auto initial_state = repository.initial_state(axiom_evaluator);
-    if (node.state().unpack().pack().index() != initial_state->index)
+    if (node.state().index() != initial_state->index)
         throw std::invalid_argument("successor: the initial transition follows the initial node only.");
 }
 
@@ -462,7 +464,7 @@ void keep(SuccessorBuilder<E, Kind>& successor,
           StateRepository<Kind>& repository,
           AxiomEvaluator<Kind>& axiom_evaluator,
           bool insert,
-          urd::Store<urd::sequence<OwnedSuccessorBuilderView<E, Kind>>>& out)
+          urd::Sequence<OwnedSuccessorBuilderView<E, Kind>>& out)
 {
     if (insert)
         repository.find(successor);
@@ -477,14 +479,14 @@ void keep(SuccessorBuilder<E, Kind>& successor,
 
 /// The successors of `node` in environment E, every step at once.
 template<EnvironmentTag E, TaskKind Kind>
-urd::Store<urd::sequence<OwnedSuccessorBuilderView<E, Kind>>> successors(SuccessorGenerator<Kind>& generator,
-                                                                         const NodeBuilderView<Kind>& node,
-                                                                         StateRepository<Kind>& repository,
-                                                                         AxiomEvaluator<Kind>& axiom_evaluator,
-                                                                         bool insert)
+urd::Sequence<OwnedSuccessorBuilderView<E, Kind>> successors(SuccessorGenerator<Kind>& generator,
+                                                             const NodeBuilderView<Kind>& node,
+                                                             StateRepository<Kind>& repository,
+                                                             AxiomEvaluator<Kind>& axiom_evaluator,
+                                                             bool insert)
 {
     check_repository(repository, node);
-    auto result = urd::Store<urd::sequence<OwnedSuccessorBuilderView<E, Kind>>> {};
+    auto result = urd::Sequence<OwnedSuccessorBuilderView<E, Kind>> {};
     const auto expand = [&](SuccessorBuilder<E, Kind>& successor)
     {
         keep(successor, generator, repository, axiom_evaluator, insert, result);
@@ -786,6 +788,12 @@ Environment<DeterministicTag, Kind>::Environment(SuccessorGeneratorPtr<Kind> suc
 { detail::require<DeterministicTag>(m_successor_generator, m_state_repository, m_axiom_evaluator); }
 
 template<TaskKind Kind>
+Environment<DeterministicTag, Kind>::Environment(const TaskPtr<Kind>& task) :
+    Environment(SuccessorGenerator<Kind>::create(task), StateRepository<Kind>::create(task), AxiomEvaluator<Kind>::create(task))
+{
+}
+
+template<TaskKind Kind>
 bool Environment<DeterministicTag, Kind>::enumerate(const NodeBuilderView<Kind>& node,
                                                     const std::function<bool(SuccessorBuilder<DeterministicTag, Kind>&)>& visit,
                                                     const SuccessorOptions<Kind>& options)
@@ -795,8 +803,7 @@ bool Environment<DeterministicTag, Kind>::enumerate(const NodeBuilderView<Kind>&
 }
 
 template<TaskKind Kind>
-urd::Store<urd::sequence<OwnedSuccessorBuilderView<DeterministicTag, Kind>>> Environment<DeterministicTag, Kind>::successors(const NodeBuilderView<Kind>& node,
-                                                                                                                             bool insert)
+urd::Sequence<OwnedSuccessorBuilderView<DeterministicTag, Kind>> Environment<DeterministicTag, Kind>::successors(const NodeBuilderView<Kind>& node, bool insert)
 { return detail::successors<DeterministicTag>(*m_successor_generator, node, *m_state_repository, *m_axiom_evaluator, insert); }
 
 template<TaskKind Kind>
@@ -821,7 +828,13 @@ Environment<E, Kind>::Environment(SuccessorGeneratorPtr<Kind> successor_generato
 { detail::require<E>(m_successor_generator, m_state_repository, m_axiom_evaluator); }
 
 template<OutcomeEnvironment E, TaskKind Kind>
-urd::Store<urd::sequence<OwnedSuccessorBuilderView<E, Kind>>> Environment<E, Kind>::successors(const NodeBuilderView<Kind>& node, bool insert)
+Environment<E, Kind>::Environment(const TaskPtr<Kind>& task) :
+    Environment(SuccessorGenerator<Kind>::create(task), StateRepository<Kind>::create(task), AxiomEvaluator<Kind>::create(task))
+{
+}
+
+template<OutcomeEnvironment E, TaskKind Kind>
+urd::Sequence<OwnedSuccessorBuilderView<E, Kind>> Environment<E, Kind>::successors(const NodeBuilderView<Kind>& node, bool insert)
 { return detail::successors<E>(*m_successor_generator, node, *m_state_repository, *m_axiom_evaluator, insert); }
 
 template<OutcomeEnvironment E, TaskKind Kind>
@@ -846,6 +859,12 @@ Environment<GeneralTag, Kind>::Environment(SuccessorGeneratorPtr<Kind> successor
     m_state_repository(std::move(state_repository)),
     m_axiom_evaluator(std::move(axiom_evaluator))
 { detail::require<GeneralTag>(m_successor_generator, m_state_repository, m_axiom_evaluator); }
+
+template<TaskKind Kind>
+Environment<GeneralTag, Kind>::Environment(const TaskPtr<Kind>& task) :
+    Environment(SuccessorGenerator<Kind>::create(task), StateRepository<Kind>::create(task), AxiomEvaluator<Kind>::create(task))
+{
+}
 
 template<TaskKind Kind>
 GeneralSuccessors<Kind> Environment<GeneralTag, Kind>::successors(const NodeBuilderView<Kind>& node, bool insert)

@@ -18,20 +18,14 @@
 namespace urd
 {
 template<typename Tag>
-struct data<::tyr::planning::match_tree::ElementGeneratorNode<Tag>>
+struct data<::tyr::planning::match_tree::ElementGeneratorNode<Tag>> : urd::move_only
 {
     urd::key<::tyr::planning::match_tree::ElementGeneratorNode<Tag>> index;
-    urd::Store<urd::sequence<urd::index<Tag>>, urd::flat> elements;
+    urd::Sequence<urd::index<Tag>, urd::flat> elements;
 
     data() = default;
 
-    data(urd::Store<urd::sequence<urd::index<Tag>>, urd::flat> elements_) : index(), elements(std::move(elements_)) {}
-
-    data(const data& other) = delete;
-    data& operator=(const data& other) = delete;
-    data(data&& other) = default;
-    data& operator=(data&& other) = default;
-    ~data() = default;
+    data(urd::Sequence<urd::index<Tag>, urd::flat> elements_) : index(), elements(std::move(elements_)) {}
 
     using fields = urd::Fields<urd::field<"elements", &data::elements>>;
 

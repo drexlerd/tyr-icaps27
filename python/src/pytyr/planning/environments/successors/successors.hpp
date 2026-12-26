@@ -57,17 +57,16 @@ ActionBindingFilter<Kind> filter_of(const std::optional<formalism::ActionVariant
 
 /// As filter_of, with `arrange`.
 template<TaskKind Kind>
-SuccessorOptions<Kind>
-options_of(const std::optional<formalism::ActionVariantView<LiftedTag>>& action,
-           const std::optional<nb::typed<nb::callable, bool(ActionBindingView<Kind>)>>& accept,
-           const std::optional<nb::typed<nb::callable, urd::Store<urd::sequence<std::size_t>>(urd::Store<urd::sequence<TransitionLabel<Kind>>>)>>& arrange,
-           const std::optional<nb::typed<nb::callable, bool()>>& stop)
+SuccessorOptions<Kind> options_of(const std::optional<formalism::ActionVariantView<LiftedTag>>& action,
+                                  const std::optional<nb::typed<nb::callable, bool(ActionBindingView<Kind>)>>& accept,
+                                  const std::optional<nb::typed<nb::callable, urd::Sequence<std::size_t>(urd::Sequence<TransitionLabel<Kind>>)>>& arrange,
+                                  const std::optional<nb::typed<nb::callable, bool()>>& stop)
 {
     auto options = SuccessorOptions<Kind> {};
     static_cast<ActionBindingFilter<Kind>&>(options) = filter_of<Kind>(action, accept, stop);
     if (arrange)
-        options.arrange = [&arrange](std::span<const TransitionLabel<Kind>> labels, urd::Store<urd::sequence<std::size_t>>& order)
-        { order = nb::cast<urd::Store<urd::sequence<std::size_t>>>((*arrange)(labels)); };
+        options.arrange = [&arrange](std::span<const TransitionLabel<Kind>> labels, urd::Sequence<std::size_t>& order)
+        { order = nb::cast<urd::Sequence<std::size_t>>((*arrange)(labels)); };
     return options;
 }
 
@@ -103,6 +102,7 @@ void bind_nature_environment(nb::module_& m)
              "state_repository"_a,
              "axiom_evaluator"_a,
              "Raises ValueError unless the environment gives the task its exact successors.")
+        .def(nb::init<const TaskPtr<Kind>&>(), "task"_a, "Over services of its own, made for the task.")
         .def("successor_generator", &Env::successor_generator)
         .def("state_repository", &Env::state_repository)
         .def("axiom_evaluator", &Env::axiom_evaluator)
@@ -120,7 +120,7 @@ void bind_nature_environment(nb::module_& m)
                const nb::typed<nb::callable, std::optional<bool>(S&)>& visit,
                std::optional<formalism::ActionVariantView<LiftedTag>> action,
                const std::optional<nb::typed<nb::callable, bool(ActionBindingView<Kind>)>>& accept,
-               const std::optional<nb::typed<nb::callable, urd::Store<urd::sequence<std::size_t>>(urd::Store<urd::sequence<TransitionLabel<Kind>>>)>>& arrange,
+               const std::optional<nb::typed<nb::callable, urd::Sequence<std::size_t>(urd::Sequence<TransitionLabel<Kind>>)>>& arrange,
                const std::optional<nb::typed<nb::callable, bool()>>& stop)
             {
                 return self.for_each_successor(
@@ -183,6 +183,7 @@ void bind_general_environment(nb::module_& m)
              "state_repository"_a,
              "axiom_evaluator"_a,
              "Raises ValueError unless the environment gives the task its exact successors.")
+        .def(nb::init<const TaskPtr<Kind>&>(), "task"_a, "Over services of its own, made for the task.")
         .def("successor_generator", &Env::successor_generator)
         .def("state_repository", &Env::state_repository)
         .def("axiom_evaluator", &Env::axiom_evaluator)
