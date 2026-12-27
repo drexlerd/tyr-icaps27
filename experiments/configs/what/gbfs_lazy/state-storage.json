@@ -1,0 +1,42 @@
+{
+  "name": "state-storage",
+  "planner": "gbfs_lazy",
+  "suite_sets": {
+    "local": [
+      "ipc-satisficing-strips-test"
+    ],
+    "arrhenius": [
+      "htg",
+      "ipc-optimal-adl",
+      "ipc-optimal-strips",
+      "ipc2023-learning",
+      "cnot-synthesis",
+      "beluga2025-scalability-deterministic",
+      "pushworld",
+      "mine-pddl-classical"
+    ]
+  },
+  "configurations": [
+    {
+      "name": "gbfs-lazy-goalcount",
+      "task_kind": "lifted",
+      "heuristic": "goal_count",
+      "seed": 0,
+      "args": [
+        "-S"
+      ]
+    },
+    {
+      "name": "gbfs-lazy-hff-ff",
+      "task_kind": "lifted",
+      "heuristic": "rpg_ff",
+      "seed": 0,
+      "args": [
+        "-S"
+      ]
+    }
+  ],
+  "parsers": [
+    "search"
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  "name": "state-storage",
+  "planner": "astar_eager",
+  "suite_sets": {
+    "local": [
+      "ipc-satisficing-strips-test"
+    ],
+    "arrhenius": [
+      "htg",
+      "ipc-optimal-adl",
+      "ipc-optimal-strips",
+      "ipc2023-learning",
+      "cnot-synthesis",
+      "beluga2025-scalability-deterministic",
+      "pushworld",
+      "mine-pddl-classical"
+    ]
+  },
+  "configurations": [
+    {
+      "name": "astar-blind",
+      "task_kind": "lifted",
+      "heuristic": "blind",
+      "seed": 0,
+      "args": [
+        "-S"
+      ]
+    }
+  ],
+  "parsers": [
+    "search"
+  ]
+}

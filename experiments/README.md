@@ -5,6 +5,8 @@
 - a **what** file containing the benchmark suites and ordered algorithm matrix;
 - a **how** file containing the build, environment, limits, and output location.
 
+The state storage experiments of the AAMAS 2027 paper are described in [state-storage.md](state-storage.md).
+
 Configurations appear in generated reports in the same order as in the what
 file.
 
