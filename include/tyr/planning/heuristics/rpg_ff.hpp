@@ -11,6 +11,7 @@
 #include "tyr/planning/heuristics/heuristic.hpp"
 
 #include <cstddef>
+#include <fmt/base.h>
 #include <memory>
 #include <urd/kinds.hpp>
 #include <urd/store.hpp>
@@ -24,7 +25,8 @@ class FFRPGHeuristic : public Heuristic<Kind, V>
 {
 public:
     /// With split_rules, the action rules project away variables that only some preconditions use (lifted tasks only).
-    FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true);
+    /// With positive_normal_form, the relaxation keeps negated and derived conditions (ground tasks only).
+    FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true, bool positive_normal_form = false);
     ~FFRPGHeuristic() override;
 
     FFRPGHeuristic(const FFRPGHeuristic&) = delete;
@@ -32,7 +34,8 @@ public:
     FFRPGHeuristic(FFRPGHeuristic&&) noexcept;
     FFRPGHeuristic& operator=(FFRPGHeuristic&&) noexcept;
 
-    static FFRPGHeuristicPtr<Kind, V> create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true);
+    static FFRPGHeuristicPtr<Kind, V>
+    create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true, bool positive_normal_form = false);
 
     using Heuristic<Kind, V>::evaluate;
 
@@ -42,7 +45,7 @@ public:
     ygg::float_t evaluate(const V& state) override;
     [[nodiscard]] HeuristicPtr<Kind, V> make_worker() const override;
     [[nodiscard]] const urd::Set<formalism::ActionRowView>* relaxed_plan() const override;
-    void print_summary(size_t verbosity) const override;
+    fmt::format_context::iterator format_statistics(fmt::format_context& ctx) const override;
     void absorb_statistics(const Heuristic<Kind, V>& worker) override;
 
 private:

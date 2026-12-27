@@ -24,8 +24,8 @@ struct AddRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog
 };
 
 template<TaskKind Kind, typename V>
-AddRPGHeuristic<Kind, V>::AddRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules) :
-    m_impl(std::make_unique<Impl>(std::move(task), cost_mode, split_rules))
+AddRPGHeuristic<Kind, V>::AddRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form) :
+    m_impl(std::make_unique<Impl>(std::move(task), cost_mode, split_rules, positive_normal_form))
 {
 }
 
@@ -44,8 +44,8 @@ template<TaskKind Kind, typename V>
 AddRPGHeuristic<Kind, V>& AddRPGHeuristic<Kind, V>::operator=(AddRPGHeuristic&&) noexcept = default;
 
 template<TaskKind Kind, typename V>
-AddRPGHeuristicPtr<Kind, V> AddRPGHeuristic<Kind, V>::create(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules)
-{ return std::make_shared<AddRPGHeuristic<Kind, V>>(std::move(task), cost_mode, split_rules); }
+AddRPGHeuristicPtr<Kind, V> AddRPGHeuristic<Kind, V>::create(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form)
+{ return std::make_shared<AddRPGHeuristic<Kind, V>>(std::move(task), cost_mode, split_rules, positive_normal_form); }
 
 template<TaskKind Kind, typename V>
 const Task<Kind>* AddRPGHeuristic<Kind, V>::task() const noexcept
@@ -64,8 +64,8 @@ HeuristicPtr<Kind, V> AddRPGHeuristic<Kind, V>::make_worker() const
 { return HeuristicPtr<Kind, V>(new AddRPGHeuristic(std::make_unique<Impl>(*m_impl))); }
 
 template<TaskKind Kind, typename V>
-void AddRPGHeuristic<Kind, V>::print_summary(size_t verbosity) const
-{ m_impl->print_summary(verbosity); }
+fmt::format_context::iterator AddRPGHeuristic<Kind, V>::format_statistics(fmt::format_context& ctx) const
+{ return m_impl->format_statistics(ctx); }
 
 template class AddRPGHeuristic<GroundTag>;
 template class AddRPGHeuristic<LiftedTag>;

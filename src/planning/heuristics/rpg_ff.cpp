@@ -32,7 +32,9 @@ struct FFRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog:
 {
     using Base = detail::RPGEvaluator<Impl, Kind, datalog::MinCostAnnotationPolicy<datalog::SumAggregation>, datalog::TerminationPolicy>;
 
-    Impl(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules) : Base(std::move(task), cost_mode, split_rules) { initialize_markings(); }
+    Impl(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form) :
+        Base(std::move(task), cost_mode, split_rules, positive_normal_form)
+    { initialize_markings(); }
 
     Impl(const Impl& source) : Base(source) { initialize_markings(); }
 
@@ -66,11 +68,15 @@ struct FFRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog:
 
         if (const auto& goal = this->goal())
         {
-            for (const auto literal : goal->literals(formalism::FluentTag {}))
-            {
-                assert(literal.polarity());
-                extract_relaxed_plan(literal.atom().row());
-            }
+            boost::mp11::mp_for_each<datalog::MutableTags>(
+                [&](auto kind)
+                {
+                    for (const auto literal : goal->literals(kind))
+                    {
+                        assert(literal.polarity());
+                        extract_relaxed_plan(literal.atom().row());
+                    }
+                });
         }
         // A binding running several times ends as often: its copies share their facts, so each goal beyond the first of
         // its ended fact counts as one more end.
@@ -139,8 +145,8 @@ private:
 };
 
 template<TaskKind Kind, typename V>
-FFRPGHeuristic<Kind, V>::FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules) :
-    m_impl(std::make_unique<Impl>(std::move(task), cost_mode, split_rules))
+FFRPGHeuristic<Kind, V>::FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form) :
+    m_impl(std::make_unique<Impl>(std::move(task), cost_mode, split_rules, positive_normal_form))
 {
 }
 
@@ -159,8 +165,8 @@ template<TaskKind Kind, typename V>
 FFRPGHeuristic<Kind, V>& FFRPGHeuristic<Kind, V>::operator=(FFRPGHeuristic&&) noexcept = default;
 
 template<TaskKind Kind, typename V>
-FFRPGHeuristicPtr<Kind, V> FFRPGHeuristic<Kind, V>::create(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules)
-{ return std::make_shared<FFRPGHeuristic<Kind, V>>(std::move(task), cost_mode, split_rules); }
+FFRPGHeuristicPtr<Kind, V> FFRPGHeuristic<Kind, V>::create(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form)
+{ return std::make_shared<FFRPGHeuristic<Kind, V>>(std::move(task), cost_mode, split_rules, positive_normal_form); }
 
 template<TaskKind Kind, typename V>
 const Task<Kind>* FFRPGHeuristic<Kind, V>::task() const noexcept
@@ -183,8 +189,8 @@ const urd::Set<formalism::ActionRowView>* FFRPGHeuristic<Kind, V>::relaxed_plan(
 { return &m_impl->relaxed_plan(); }
 
 template<TaskKind Kind, typename V>
-void FFRPGHeuristic<Kind, V>::print_summary(size_t verbosity) const
-{ m_impl->print_summary(verbosity); }
+fmt::format_context::iterator FFRPGHeuristic<Kind, V>::format_statistics(fmt::format_context& ctx) const
+{ return m_impl->format_statistics(ctx); }
 
 template<TaskKind Kind, typename V>
 void FFRPGHeuristic<Kind, V>::absorb_statistics(const Heuristic<Kind, V>& worker)

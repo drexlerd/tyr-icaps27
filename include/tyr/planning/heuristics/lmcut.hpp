@@ -10,6 +10,7 @@
 #include "tyr/planning/heuristics/heuristic.hpp"
 
 #include <cstddef>
+#include <fmt/base.h>
 #include <memory>
 #include <string_view>
 #include <yggdrasil/core/config.hpp>
@@ -25,7 +26,8 @@ public:
     static constexpr std::string_view algorithm_name = "LMCutHeuristic";
     static constexpr bool handles_temporal = false;
 
-    LMCutHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT);
+    /// With positive_normal_form, the relaxation keeps negated and derived conditions (ground tasks only).
+    LMCutHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool positive_normal_form = false);
     ~LMCutHeuristic() override;
 
     LMCutHeuristic(const LMCutHeuristic&) = delete;
@@ -33,7 +35,7 @@ public:
     LMCutHeuristic(LMCutHeuristic&&) noexcept;
     LMCutHeuristic& operator=(LMCutHeuristic&&) noexcept;
 
-    static LMCutHeuristicPtr<Kind, V> create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT);
+    static LMCutHeuristicPtr<Kind, V> create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool positive_normal_form = false);
 
     using Heuristic<Kind, V>::evaluate;
 
@@ -42,7 +44,7 @@ public:
     void set_goal(formalism::ConjunctiveConditionView<GroundTag> goal) override;
     ygg::float_t evaluate(const V& state) override;
     [[nodiscard]] HeuristicPtr<Kind, V> make_worker() const override;
-    void print_summary(size_t verbosity) const override;
+    fmt::format_context::iterator format_statistics(fmt::format_context& ctx) const override;
 
 private:
     struct Impl;
