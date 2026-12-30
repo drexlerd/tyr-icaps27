@@ -20,13 +20,18 @@
 namespace tyr::planning
 {
 
-template<TaskKind Kind, typename V>
-class FFRPGHeuristic : public Heuristic<Kind, V>
+template<TaskKind Kind>
+class FFRPGHeuristic : public Heuristic<Kind>
 {
 public:
     /// With split_rules, the action rules project away variables that only some preconditions use (lifted tasks only).
     /// With positive_normal_form, the relaxation keeps negated and derived conditions (ground tasks only).
-    FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true, bool positive_normal_form = false);
+    FFRPGHeuristic(TaskPtr<Kind> task,
+                   CostMode cost_mode = CostMode::UNIT,
+                   bool split_rules = true,
+                   bool positive_normal_form = default_positive_normal_form<Kind>);
+    /// Evaluates `program`, which it may share with other heuristics.
+    explicit FFRPGHeuristic(RPGProgramPtr<Kind> program);
     ~FFRPGHeuristic() override;
 
     FFRPGHeuristic(const FFRPGHeuristic&) = delete;
@@ -34,19 +39,20 @@ public:
     FFRPGHeuristic(FFRPGHeuristic&&) noexcept;
     FFRPGHeuristic& operator=(FFRPGHeuristic&&) noexcept;
 
-    static FFRPGHeuristicPtr<Kind, V>
-    create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true, bool positive_normal_form = false);
+    static FFRPGHeuristicPtr<Kind>
+    create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool split_rules = true, bool positive_normal_form = default_positive_normal_form<Kind>);
+    static FFRPGHeuristicPtr<Kind> create(RPGProgramPtr<Kind> program);
 
-    using Heuristic<Kind, V>::evaluate;
+    using Heuristic<Kind>::evaluate;
 
     [[nodiscard]] const Task<Kind>* task() const noexcept override;
 
     void set_goal(formalism::ConjunctiveConditionView<GroundTag> goal) override;
-    ygg::float_t evaluate(const V& state) override;
-    [[nodiscard]] HeuristicPtr<Kind, V> make_worker() const override;
+    ygg::float_t evaluate(const StateBuilderView<Kind>& state) override;
+    [[nodiscard]] HeuristicPtr<Kind> make_worker() const override;
     [[nodiscard]] const urd::Set<formalism::ActionRowView>* relaxed_plan() const override;
     fmt::format_context::iterator format_statistics(fmt::format_context& ctx) const override;
-    void absorb_statistics(const Heuristic<Kind, V>& worker) override;
+    void absorb_statistics(const Heuristic<Kind>& worker) override;
 
 private:
     struct Impl;

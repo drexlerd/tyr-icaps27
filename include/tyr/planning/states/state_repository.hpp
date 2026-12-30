@@ -241,7 +241,7 @@ public:
     /// where it can: insert of a state); its label is its own (a transition is stored nowhere). The successor is taken
     /// (urd::take): the one given is left empty, fit to be filled again. No axiom is evaluated here.
     template<EnvironmentTag E>
-    SuccessorBuilder<E, Kind> insert(SuccessorBuilder<E, Kind>& successor);
+    OwnedSuccessorBuilderView<E, Kind> insert(SuccessorBuilder<E, Kind>& successor);
 
 private:
     friend class ygg::formalism::KeyedRepository<StateRepository>;

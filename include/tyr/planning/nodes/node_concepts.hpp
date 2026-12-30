@@ -21,7 +21,6 @@ namespace tyr::planning
 /// A list of nodes (builders only: built, or kept by their states' keys).
 template<TaskKind Kind>
 using NodeList = urd::Sequence<NodeBuilder<Kind>>;
-
 }
 
 #endif

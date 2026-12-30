@@ -165,7 +165,6 @@ private:
     std::size_t m_num_blocks;
     StorageScratch* m_scratch;
 };
-
 }
 
 #endif

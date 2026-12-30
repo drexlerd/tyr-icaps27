@@ -460,5 +460,4 @@ template void SuccessorGenerator<GroundTag>::generate_initial_successor<Probabil
 template void SuccessorGenerator<GroundTag>::generate_initial_successor<GeneralTag>(const Source& node,
                                                                                     const StateRepository<GroundTag>& repository,
                                                                                     SuccessorBuilder<GeneralTag, GroundTag>& out);
-
 }

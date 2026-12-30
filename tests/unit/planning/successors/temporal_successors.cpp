@@ -165,7 +165,7 @@ void for_each_registered_successor(Services<Kind>& services, const planning::Nod
                                             services.axiom_evaluator->extend(successor, *services.repository);
                                             if (!services.generator->applicable(successor, *services.repository))
                                                 return true;
-                                            auto interned = services.repository->insert(successor);
+                                            auto interned = services.repository->insert(successor).release();
                                             return callback(interned);
                                         });
 }
@@ -421,6 +421,34 @@ TEST(TyrTests, TemporalTransitionsFitTimedInitialLiterals)
     EXPECT_EQ(overruns.size(), 3);
 }
 
+/// A timed effect whose over-all part reads a derived atom applies at the end exactly where the atom holds in every state
+/// from after the start up to the end: as one that reads the fact the atom is derived from.
+TEST(TyrTests, TemporalTransitionsApplyTimedEffectsOfDerivedAtoms)
+{
+    const auto applies = [](const char* problem, urd::Sequence<std::pair<Step, std::string>> labels)
+    {
+        const auto seen = [&](const char* action)
+        {
+            auto probed = labels;
+            probed.emplace_back(APPLY, action);
+            const auto reached = run_both(task_fixture("timed-derived/domain.pddl"), task_fixture(problem), probed).size();
+            EXPECT_GE(reached, labels.size() + 1) << "the transitions before " << action << " do not apply";
+            return reached == probed.size() + 1;
+        };
+        const auto derived = seen("see-derived");
+        EXPECT_EQ(derived, seen("see-plain"));
+        return derived;
+    };
+    const auto* steady = "timed-derived/timed-derived-1.pddl";
+    EXPECT_TRUE(applies(steady, { { START, "run" }, { END, "run" } }));
+    // It fails in the state the end leaves, in one before it, and only before the start.
+    EXPECT_FALSE(applies(steady, { { START, "run" }, { APPLY, "cut" }, { END, "run" } }));
+    EXPECT_FALSE(applies(steady, { { START, "run" }, { APPLY, "cut" }, { APPLY, "restore" }, { END, "run" } }));
+    EXPECT_TRUE(applies(steady, { { APPLY, "cut" }, { START, "boot" }, { END, "boot" } }));
+    // In the state the next timed initial literal leaves.
+    EXPECT_FALSE(applies("timed-derived/timed-derived-2.pddl", { { START, "run" }, { TIMED_LITERAL, "" }, { TIMED_LITERAL, "" }, { END, "run" } }));
+}
+
 /// Required concurrency: cooking needs light over all, which only a burning match gives; the plan nests cooking inside the
 /// match, and the same action may also run twice at once.
 TEST(TyrTests, TemporalTransitionsAllowRequiredConcurrencyAndSelfOverlap)
@@ -460,7 +488,7 @@ std::pair<urd::Sequence<Reached>, urd::Sequence<Label>> deterministic_successors
                                                       failed.push_back(label);
                                                       return;
                                                   }
-                                                  const auto labeled = services.repository->insert(successor);
+                                                  const auto labeled = services.repository->insert(successor).release();
                                                   const auto& reached_node = urd::built(labeled.node);
                                                   const auto& [kind, name, open] = label;
                                                   reached.emplace_back(kind, name, open, urd::built(reached_node.state).index.value, reached_node.metric);

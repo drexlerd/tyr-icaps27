@@ -27,7 +27,7 @@
 namespace tyr::datalog
 {
 
-template<AnnotationPolicyConcept AP, TerminationPolicyConcept TP, RuleCostPolicyConcept CP>
+template<AnnotationPolicyConcept<GroundTag> AP, TerminationPolicyConcept TP, RuleCostPolicyConcept<GroundTag> CP>
 struct ProgramExecutionContext<GroundTag, AP, TP, CP>
 {
     class In
@@ -40,6 +40,8 @@ struct ProgramExecutionContext<GroundTag, AP, TP, CP>
         [[nodiscard]] const auto& facts() const noexcept { return m_cws->facts; }
 
         [[nodiscard]] const auto& dependencies() const noexcept { return m_cws->dependencies; }
+
+        [[nodiscard]] const auto& effects() const noexcept { return m_cws->effects; }
 
     private:
         const ConstProgramWorkspace<GroundTag>* m_cws;
@@ -162,7 +164,7 @@ private:
     Out m_out;
 };
 
-template<AnnotationPolicyConcept AP, TerminationPolicyConcept TP, RuleCostPolicyConcept CP>
+template<AnnotationPolicyConcept<GroundTag> AP, TerminationPolicyConcept TP, RuleCostPolicyConcept<GroundTag> CP>
 ProgramExecutionContext(ProgramWorkspace<GroundTag, AP, TP, CP>&) -> ProgramExecutionContext<GroundTag, AP, TP, CP>;
 
 }

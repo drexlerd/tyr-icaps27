@@ -10,10 +10,12 @@
 #include "tyr/datalog/policies/cost_concepts.hpp"
 #include "tyr/datalog/policies/termination.hpp"
 #include "tyr/datalog/policies/termination_concepts.hpp"
+#include "tyr/formalism/insert_row.hpp"
 #include "tyr/formalism/planning/queries.hpp"
 #include "tyr/formalism/planning/task_view.hpp"
 #include "tyr/formalism/planning/timed_literal_view.hpp"
 #include "tyr/formalism/repository.hpp"
+#include "tyr/planning/programs/row_to_atom.hpp"
 #include "tyr/planning/programs/rpg.hpp"
 #include "tyr/planning/programs/state_inputs.hpp"
 #include "tyr/planning/states/state_builder.hpp"
@@ -40,7 +42,10 @@ namespace tyr::planning
 /// Inserts into caller-prepared fact storage the state's rows the program reads (`inputs`); reset facts first when
 /// replacing a state. The state's rows are the ground program's: it is a layer over the ground task's repository.
 /// ProgramExecutionContext populates assignment indices after insertion.
-template<StateInputsConcept R, datalog::AnnotationPolicyConcept AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept CP>
+template<StateInputsConcept R,
+         datalog::AnnotationPolicyConcept<GroundTag> AP,
+         datalog::TerminationPolicyConcept TP,
+         datalog::RuleCostPolicyConcept<GroundTag> CP>
 void insert_unextended_state(const StateContext<GroundTag>& state,
                              const formalism::Repository& repository,
                              const R& inputs,
@@ -64,7 +69,10 @@ void insert_unextended_state(const StateContext<GroundTag>& state,
 /// Inserts into caller-prepared fact storage; reset facts first when replacing a state. Each state row the program reads
 /// is stored in the workspace layer (the state's own layer is a sibling of the program's).
 /// ProgramExecutionContext populates lifted assignment indices after insertion.
-template<StateInputsConcept R, datalog::AnnotationPolicyConcept AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept CP>
+template<StateInputsConcept R,
+         datalog::AnnotationPolicyConcept<LiftedTag> AP,
+         datalog::TerminationPolicyConcept TP,
+         datalog::RuleCostPolicyConcept<LiftedTag> CP>
 void insert_unextended_state(const StateContext<LiftedTag>& state,
                              const formalism::Repository& repository,
                              const R& inputs,
@@ -76,20 +84,23 @@ void insert_unextended_state(const StateContext<LiftedTag>& state,
     {
         const auto atom = urd::resolve(atom_index, repository);
         if (inputs.reads(atom.predicate()))
-            datalog::insert(fact_sets, urd::resolve(urd::copy(atom.row(), workspace_repository, workspace.datalog_builder), workspace_repository));
+            datalog::insert(fact_sets, urd::copy(atom.row(), workspace_repository, workspace.datalog_builder));
     }
     for (const auto& [fterm_index, value] : state.numeric_storage().fterm_values())
     {
         const auto fterm = urd::resolve(fterm_index, repository);
         if (inputs.reads(fterm.function()))
             datalog::insert(fact_sets,
-                            urd::resolve(urd::copy(fterm.row(), workspace_repository, workspace.datalog_builder), workspace_repository),
+                            urd::copy(fterm.row(), workspace_repository, workspace.datalog_builder),
                             ygg::ClosedInterval<ygg::float_t>(value, value));
     }
 }
 
 /// insert_unextended_state, and the derived atoms.
-template<StateInputsConcept R, datalog::AnnotationPolicyConcept AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept CP>
+template<StateInputsConcept R,
+         datalog::AnnotationPolicyConcept<LiftedTag> AP,
+         datalog::TerminationPolicyConcept TP,
+         datalog::RuleCostPolicyConcept<LiftedTag> CP>
 void insert_extended_state(const StateContext<LiftedTag>& state,
                            const formalism::Repository& repository,
                            const R& inputs,
@@ -102,7 +113,7 @@ void insert_extended_state(const StateContext<LiftedTag>& state,
     {
         const auto atom = urd::resolve(atom_index, repository);
         if (inputs.reads(atom.predicate()))
-            datalog::insert(fact_sets, urd::resolve(urd::copy(atom.row(), workspace_repository, workspace.datalog_builder), workspace_repository));
+            datalog::insert(fact_sets, urd::copy(atom.row(), workspace_repository, workspace.datalog_builder));
     }
 }
 
@@ -112,7 +123,7 @@ void insert_extended_state(const StateContext<LiftedTag>& state,
 /// effects) and the adds of the timed initial literals ahead of it (at no wait). Each running action's ended fact becomes
 /// a goal of the evaluation (appended to `added_goals`): a plan ends what it starts (RunPredicates). Only a relaxation
 /// reads it: none of it holds in the state.
-template<TaskKind Kind, datalog::AnnotationPolicyConcept AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept CP>
+template<TaskKind Kind, datalog::AnnotationPolicyConcept<Kind> AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept<Kind> CP>
 void insert_relaxed_future(const StateContext<Kind>& state,
                            const RunPredicatesMapping& run_predicates,
                            formalism::Repository& repository,
@@ -125,24 +136,25 @@ void insert_relaxed_future(const StateContext<Kind>& state,
         const auto action = urd::held_key(open.action());
         const auto& run = run_predicates.at(action.template get<formalism::ActionVariant<LiftedTag>>());
         const auto binding = urd::resolve(action, *state.task().repository());
-        datalog::insert(fact_sets, urd::resolve(binding_row(run.running, binding, workspace.datalog_builder, repository), repository));
-        added_goals.push_back(binding_row(run.ended, binding, workspace.datalog_builder, repository));
+        datalog::insert(fact_sets, formalism::insert_row(run.running, binding.values(), repository, workspace.datalog_builder));
+        added_goals.push_back(formalism::insert_row(run.ended, binding.values(), repository, workspace.datalog_builder).index());
     }
     const auto literals = state.task().task().timed_literals();
     for (auto i = std::size_t { state.timeline().next_timed_literal().value }; i < literals.size(); ++i)
         for (const auto fact : literals[i].add_facts())
             if (const auto atom = fact.atom())
-                datalog::insert(fact_sets, urd::resolve(urd::copy(atom->row(), repository, workspace.datalog_builder), repository));
+                datalog::insert(fact_sets, urd::copy(atom->row(), repository, workspace.datalog_builder));
 }
 
 /// Sets the derived atoms of the task's derived predicates (the first `num_task_derived_predicates`) the program
-/// derived in the state: each row copied into the task's repository (a ground program's is the task's already: its key)
-/// and its atom interned there, through `builder`; `derived_bindings` is scratch.
-template<TaskKind Kind, datalog::AnnotationPolicyConcept AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept CP>
+/// derived in the state: `row_to_atom` maps each row to its atom in the task's `repository`;
+/// `derived_bindings` is scratch.
+template<TaskKind Kind, datalog::AnnotationPolicyConcept<Kind> AP, datalog::TerminationPolicyConcept TP, datalog::RuleCostPolicyConcept<Kind> CP>
 void read_derived_atoms_from_fact_set(StateBuilder<Kind>& state,
-                                      formalism::Repository& repository,
                                       std::size_t num_task_derived_predicates,
                                       const datalog::ProgramWorkspace<Kind, AP, TP, CP>& workspace,
+                                      const RowToAtom<Kind>& row_to_atom,
+                                      formalism::Repository& repository,
                                       formalism::Builder& builder,
                                       urd::Sequence<formalism::PredicateRowView<formalism::DerivedTag>>& derived_bindings)
 {
@@ -153,11 +165,7 @@ void read_derived_atoms_from_fact_set(StateBuilder<Kind>& state,
             derived_bindings.push_back(binding);
 
     for (const auto binding : derived_bindings)
-    {
-        auto atom = formalism::checkout<formalism::Atom<GroundTag, formalism::DerivedTag>>(builder);
-        atom->row = urd::copy(binding, repository, builder);
-        state.set(repository.insert(*atom, builder).first);
-    }
+        state.set(row_to_atom(binding, repository, builder));
 }
 
 }

@@ -229,11 +229,13 @@ What is no environment's own
    * - ``axioms/``
      - ``AxiomEvaluator<Kind>``: extends a state by its derived atoms.
    * - ``programs/``
-     - The Datalog programs planning builds from a task: for the axioms, for the relaxed planning graph, and (lifted)
-       for grounding actions.
+     - The Datalog programs planning builds from a task: for the axioms, for the relaxed planning graph
+       (``RPGProgram<Kind>``, which heuristics may share), and (lifted) for grounding actions.
    * - ``heuristics/``
      - ``Heuristic<Kind, V>`` and the estimates that read only a state: blind, goal count, the relaxed planning graph
-       ones, LM-cut.
+       ones, LM-cut; and the landmark count, which also reads the path to it.
+   * - ``landmarks.hpp``
+     - ``compute_fact_landmarks<Kind>``: the literals that every plan makes true, and which hold directly before which.
    * - ``nodes/``
      - The node record: a state with its metric value, and the functions that make one (the initial node, the node
        of a state). A node is what a transition leaves from and, in every environment, what an outcome arrives at.

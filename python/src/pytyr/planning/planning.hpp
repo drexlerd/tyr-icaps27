@@ -48,6 +48,7 @@
 #include <tyr/planning/heuristics/rpg_add.hpp>
 #include <tyr/planning/heuristics/rpg_ff.hpp>
 #include <tyr/planning/heuristics/rpg_max.hpp>
+#include <tyr/planning/landmarks.hpp>
 #include <tyr/planning/states/state_builder.hpp>
 #include <tyr/planning/states/state_repository.hpp>
 #include <tyr/planning/states/storages/policies/policy.hpp>
@@ -88,6 +89,15 @@ void bind_kind_definitions(nb::module_& m)
     bind_task_heuristic<Kind, FFRPGHeuristic<Kind>>(m, "FFRPGHeuristic");
     bind_task_heuristic<Kind, LMCutHeuristic<Kind>>(m, "LMCutHeuristic");
     bind_goal_count_heuristic<Kind>(m, "GoalCountHeuristic");
+    bind_landmark_count_heuristic<Kind>(m, "LandmarkCountHeuristic");
+    m.def("compute_fact_landmarks",
+          &compute_fact_landmarks<Kind>,
+          nb::arg("program"),
+          nb::arg("state"),
+          nb::arg("goal") = nb::none(),
+          "The fact landmarks of the plans from the state to the goal (by default the task's), or None if the goal is unreachable in the "
+          "relaxed program, which heuristics may share.",
+          nb::call_guard<nb::gil_scoped_release>());
 }
 
 }  // namespace tyr::planning

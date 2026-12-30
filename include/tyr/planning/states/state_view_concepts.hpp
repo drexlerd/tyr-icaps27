@@ -107,7 +107,6 @@ concept StateBuilderViewConcept = TaskKind<Kind> && urd::Identifiable<std::remov
                                          { state.test(fluent_atom_view) } -> std::same_as<bool>;
                                          { state.test(derived_atom_view) } -> std::same_as<bool>;
                                      };
-
 }
 
 #endif

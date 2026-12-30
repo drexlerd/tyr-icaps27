@@ -343,5 +343,4 @@ template bool collect(formalism::ActionVariantView<GroundTag>, const StateContex
 template bool collect(formalism::ActionVariantView<GroundTag>, const StateContext<LiftedTag>&, FiredEffects&, formalism::EffectFamilyList&);
 template Accumulators apply_fired_effects(const StateContext<GroundTag>&, const FiredEffects&, StateBuilder<GroundTag>&);
 template Accumulators apply_fired_effects(const StateContext<LiftedTag>&, const FiredEffects&, StateBuilder<LiftedTag>&);
-
 }

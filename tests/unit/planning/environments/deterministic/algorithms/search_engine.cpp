@@ -1016,6 +1016,78 @@ void expect_parallel_astar_heuristic_exceptions_propagate(const tyr::planning::T
     }
 }
 
+/// A plan found with an admissible heuristic costs at most weight times the optimum; searches for ever cheaper plans end at the
+/// optimum also with one that overestimates.
+template<TaskKind Kind>
+void expect_astar_weight_and_cost_bound(const tyr::planning::TaskPtr<Kind>& task, size_t num_workers)
+{
+    const auto unbounded = std::numeric_limits<ygg::float_t>::infinity();
+    // The cost of the plan found, infinity if there is none.
+    const auto search = [&](const tyr::planning::HeuristicPtr<Kind>& heuristic, ygg::float_t weight, ygg::float_t cost_bound)
+    {
+        auto context = make_search_context(task);
+        auto options = tyr::planning::astar_eager::Options<Kind> {};
+        options.num_shared_search_workers = num_workers;
+        options.weight = weight;
+        options.cost_bound = cost_bound;
+        const auto result = tyr::planning::astar_eager::find_solution(*context.environment, *heuristic, options);
+        EXPECT_EQ(result.status, result.plan ? tyr::planning::SearchStatus::SOLVED : tyr::planning::SearchStatus::EXHAUSTED);
+        return result.plan ? result.plan->cost() : unbounded;
+    };
+
+    const auto optimum = search(tyr::planning::LMCutHeuristic<Kind>::create(task), 1, unbounded);
+    ASSERT_LT(optimum, unbounded);
+    for (const auto weight : { 2., 5. })
+    {
+        EXPECT_LE(search(tyr::planning::LMCutHeuristic<Kind>::create(task), weight, unbounded), weight * optimum);
+
+        auto best = unbounded;
+        auto cost = search(tyr::planning::FFRPGHeuristic<Kind>::create(task), weight, best);
+        while (cost < best)
+        {
+            best = cost;
+            cost = search(tyr::planning::FFRPGHeuristic<Kind>::create(task), weight, best);
+        }
+        EXPECT_EQ(cost, unbounded);
+        EXPECT_EQ(best, optimum);
+    }
+}
+
+template<TaskKind Kind>
+void expect_astar_rejects_invalid_weights_and_bounds(const tyr::planning::TaskPtr<Kind>& task)
+{
+    constexpr auto nan = std::numeric_limits<ygg::float_t>::quiet_NaN();
+    constexpr auto infinity = std::numeric_limits<ygg::float_t>::infinity();
+    for (const auto& [weight, cost_bound] :
+         { std::pair { 0.5, infinity }, std::pair { nan, infinity }, std::pair { infinity, infinity }, std::pair { 1., nan } })
+    {
+        auto context = make_search_context(task);
+        auto options = tyr::planning::astar_eager::Options<Kind> {};
+        options.weight = weight;
+        options.cost_bound = cost_bound;
+        EXPECT_THROW(tyr::planning::astar_eager::find_solution(*context.environment, *tyr::planning::BlindHeuristic<Kind>::create(), options),
+                     std::invalid_argument);
+    }
+}
+
+TEST(TyrPlanningSearchEngineTest, AStarHonorsWeightAndCostBound)
+{
+    const auto root = std::filesystem::path(BENCHMARKS_DIR) / "classical/tests/transport";
+    const auto tasks = parse_tasks(root / "domain.pddl", root / "test-1.pddl");
+    for (const size_t num_workers : { 1, 2 })
+    {
+        expect_astar_weight_and_cost_bound(tasks.ground, num_workers);
+        expect_astar_weight_and_cost_bound(tasks.lifted, num_workers);
+    }
+}
+
+TEST(TyrPlanningSearchEngineTest, AStarRejectsInvalidWeightsAndCostBounds)
+{
+    const auto tasks = parse_tasks("parallel_search_simple.pddl");
+    expect_astar_rejects_invalid_weights_and_bounds(tasks.ground);
+    expect_astar_rejects_invalid_weights_and_bounds(tasks.lifted);
+}
+
 TEST(TyrPlanningSearchEngineTest, ChecksGoalsBeforeHeuristics)
 {
     const auto tasks = parse_tasks("parallel_search_simple.pddl");
@@ -1089,7 +1161,9 @@ TEST(TyrPlanningSearchEngineTest, MaterializesCompatibleForeignStartsAndRejectsD
 
 TEST(TyrPlanningSearchEngineTest, InterruptEndsSearch)
 {
-    const auto tasks = parse_tasks("parallel_search_simple.pddl");
+    // Enough states that the search does not end by itself before the interrupt.
+    const auto root = std::filesystem::path(BENCHMARKS_DIR) / "classical/tests/transport";
+    const auto tasks = parse_tasks(root / "domain.pddl", root / "test-1.pddl");
     expect_interrupt_ends_search(tasks.ground);
     expect_interrupt_ends_search(tasks.lifted);
 }
@@ -1356,7 +1430,7 @@ void expect_plan_replays(const SearchContext<Kind>& context, const tyr::planning
         repository.find(*successor);
         context.axiom_evaluator->extend(*successor, repository);
         ASSERT_TRUE(context.successor_generator->applicable(*successor, repository));
-        const auto reached = repository.insert(*successor);
+        const auto reached = repository.insert(*successor).release();
         EXPECT_EQ(urd::built(urd::built(reached.node).state).index, tyr::tests::built_state(labeled_node.node()).pack().index());
         node = tyr::tests::packed<Kind>(labeled_node.node());
     }

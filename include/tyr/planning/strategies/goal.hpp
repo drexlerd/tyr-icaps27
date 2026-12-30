@@ -22,11 +22,9 @@
 namespace tyr::planning
 {
 
-template<TaskKind Kind, typename V>
+template<TaskKind Kind>
 class GoalStrategy
 {
-    static_assert(StateBuilderViewConcept<V, Kind>, "GoalStrategy: V is a view of a state of Kind (StateBuilderViewConcept).");
-
 public:
     GoalStrategy() = default;
     virtual ~GoalStrategy() = default;
@@ -36,11 +34,11 @@ public:
     /// affinity. The target builder is borrowed, may not be registered yet, and may later be rejected as a duplicate or by pruning. Implementations must
     /// inspect its contents and must not retain it. Workers must give equivalent results for identical task, seed-state, and candidate-state contents. A
     /// strategy must not re-enter the search or wait for work from the same logical worker.
-    [[nodiscard]] virtual GoalStrategyPtr<Kind, V> make_worker(urd::index<Worker>) const = 0;
+    [[nodiscard]] virtual GoalStrategyPtr<Kind> make_worker(urd::index<Worker>) const = 0;
 
     virtual bool is_static_goal_satisfied(const Task<Kind>& task) = 0;
     /// Of a state registered or being built (not registered yet).
-    virtual bool is_dynamic_goal_satisfied(const V& seed_state, const V& state) = 0;
+    virtual bool is_dynamic_goal_satisfied(const StateBuilderView<Kind>& seed_state, const StateBuilderView<Kind>& state) = 0;
 
 protected:
     GoalStrategy(const GoalStrategy&) = default;
@@ -50,43 +48,44 @@ protected:
 };
 
 /// Whether a state reaches the task's goal.
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-class ConjunctiveGoalStrategy : public GoalStrategy<Kind, V>
+template<TaskKind Kind>
+class ConjunctiveGoalStrategy : public GoalStrategy<Kind>
 {
 public:
     explicit ConjunctiveGoalStrategy(AxiomEvaluatorPtr<Kind> axioms) : m_axioms(std::move(axioms)), m_goal(m_axioms->task()->task().goal()) {}
 
-    static std::shared_ptr<ConjunctiveGoalStrategy<Kind, V>> create(AxiomEvaluatorPtr<Kind> axioms)
-    { return std::make_shared<ConjunctiveGoalStrategy<Kind, V>>(std::move(axioms)); }
+    static std::shared_ptr<ConjunctiveGoalStrategy<Kind>> create(AxiomEvaluatorPtr<Kind> axioms)
+    { return std::make_shared<ConjunctiveGoalStrategy<Kind>>(std::move(axioms)); }
 
-    [[nodiscard]] GoalStrategyPtr<Kind, V> make_worker(urd::index<Worker>) const override { return create(m_axioms->make_worker()); }
+    [[nodiscard]] GoalStrategyPtr<Kind> make_worker(urd::index<Worker>) const override { return create(m_axioms->make_worker()); }
 
     bool is_static_goal_satisfied(const Task<Kind>& task) override { return is_statically_applicable(m_goal, task.static_state()); }
 
-    bool is_dynamic_goal_satisfied(const V&, const V& state) override { return reaches_goal(m_goal, StateContext { *m_axioms->task(), state }, *m_axioms); }
+    bool is_dynamic_goal_satisfied(const StateBuilderView<Kind>&, const StateBuilderView<Kind>& state) override
+    { return reaches_goal(m_goal, StateContext { *m_axioms->task(), state }, *m_axioms); }
 
 private:
     AxiomEvaluatorPtr<Kind> m_axioms;
     formalism::ConjunctiveConditionView<GroundTag> m_goal;
 };
 
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-class SerializedGoalStrategy : public GoalStrategy<Kind, V>
+template<TaskKind Kind>
+class SerializedGoalStrategy : public GoalStrategy<Kind>
 {
 public:
     explicit SerializedGoalStrategy(TaskPtr<Kind> task) : m_task(std::move(task)), m_goal(m_task->task().goal()) {}
 
-    static std::shared_ptr<SerializedGoalStrategy<Kind, V>> create(TaskPtr<Kind> task)
-    { return std::make_shared<SerializedGoalStrategy<Kind, V>>(std::move(task)); }
+    static std::shared_ptr<SerializedGoalStrategy<Kind>> create(TaskPtr<Kind> task) { return std::make_shared<SerializedGoalStrategy<Kind>>(std::move(task)); }
 
-    [[nodiscard]] GoalStrategyPtr<Kind, V> make_worker(urd::index<Worker>) const override { return create(m_task); }
+    [[nodiscard]] GoalStrategyPtr<Kind> make_worker(urd::index<Worker>) const override { return create(m_task); }
 
     bool is_static_goal_satisfied(const Task<Kind>& task) override { return is_statically_applicable(m_goal, task.static_state()); }
 
-    bool is_dynamic_goal_satisfied(const V& seed_state, const V& state) override { return satisfies(seed_state, state); }
+    bool is_dynamic_goal_satisfied(const StateBuilderView<Kind>& seed_state, const StateBuilderView<Kind>& state) override
+    { return satisfies(seed_state, state); }
 
 private:
-    [[nodiscard]] bool satisfies(const V& seed_state, const V& state) const
+    [[nodiscard]] bool satisfies(const StateBuilderView<Kind>& seed_state, const StateBuilderView<Kind>& state) const
     {
         const auto& task = *seed_state.context().task();
         // A plan ends every durative action it starts: a state with one open reaches no goal, as reaches_goal says.
@@ -95,7 +94,7 @@ private:
         return count_satisfied_goals(task, state) > count_satisfied_goals(task, seed_state);
     }
 
-    [[nodiscard]] ygg::uint_t count_satisfied_goals(const Task<Kind>& task, const V& state) const
+    [[nodiscard]] ygg::uint_t count_satisfied_goals(const Task<Kind>& task, const StateBuilderView<Kind>& state) const
     {
         const auto state_context = StateContext { task, state };
         auto result = ygg::uint_t { 0 };
@@ -118,13 +117,13 @@ private:
     formalism::ConjunctiveConditionView<GroundTag> m_goal;
 };
 
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-class ExhaustiveGoalStrategy : public GoalStrategy<Kind, V>
+template<TaskKind Kind>
+class ExhaustiveGoalStrategy : public GoalStrategy<Kind>
 {
 public:
-    static std::shared_ptr<ExhaustiveGoalStrategy<Kind, V>> create() { return std::make_shared<ExhaustiveGoalStrategy<Kind, V>>(); }
+    static std::shared_ptr<ExhaustiveGoalStrategy<Kind>> create() { return std::make_shared<ExhaustiveGoalStrategy<Kind>>(); }
 
-    [[nodiscard]] GoalStrategyPtr<Kind, V> make_worker(urd::index<Worker>) const override { return create(); }
+    [[nodiscard]] GoalStrategyPtr<Kind> make_worker(urd::index<Worker>) const override { return create(); }
 
     bool is_static_goal_satisfied(const Task<Kind>& task) override
     {
@@ -132,7 +131,7 @@ public:
         return true;
     }
 
-    bool is_dynamic_goal_satisfied(const V&, const V&) override { return false; }
+    bool is_dynamic_goal_satisfied(const StateBuilderView<Kind>&, const StateBuilderView<Kind>&) override { return false; }
 };
 
 }

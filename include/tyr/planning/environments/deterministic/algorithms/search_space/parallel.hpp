@@ -181,7 +181,7 @@ private:
                                            environment.axiom_evaluator()->extend(successor, repository);
                                            if (!environment.successor_generator()->applicable(successor, repository))
                                                return true;
-                                           const auto labeled = repository.insert(successor);
+                                           const auto labeled = repository.insert(successor).release();
                                            const auto& node = urd::built(labeled.node);
                                            const auto g_value = compute_successor_g_value(source.g_value, node.metric, action_cost_mode);
                                            if (g_value > target.g_value || !is_target(urd::resolve(node, repository).state().index()))

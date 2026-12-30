@@ -83,7 +83,7 @@ extract_plan(Environment<DeterministicTag, Kind>& environment, const NodeList<Ki
                                            axiom_evaluator.extend(successor, state_repository);
                                            if (!successor_generator.applicable(successor, state_repository))
                                                return true;
-                                           auto labeled = state_repository.insert(successor);
+                                           auto labeled = state_repository.insert(successor).release();
                                            auto& node = urd::built(labeled.node);
                                            node.metric = compute_successor_g_value(cur_view.metric(), node.metric, action_cost_mode);
                                            // The node the search reached: its state and its path value (it keeps no more of a node).

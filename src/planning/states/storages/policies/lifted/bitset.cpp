@@ -112,5 +112,4 @@ void BitBlocksRepository<S, Context>::read(const Handle& packed, StateBits& bits
 
 template class BitBlocksRepository<FactStorage<LiftedTag>, StateStorageContext<LiftedTag, StateStoragePolicy<LiftedTag>, true>>;
 template class BitBlocksRepository<AtomStorage<LiftedTag>, StateStorageContext<LiftedTag, StateStoragePolicy<LiftedTag>, true>>;
-
 }

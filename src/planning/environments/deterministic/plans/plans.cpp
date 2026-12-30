@@ -181,7 +181,7 @@ replay(Environment<DeterministicTag, Kind>& environment, const NodeBuilderView<K
     for (std::size_t i = 0; i < count; ++i)
     {
         auto successor = step(environment, node, transition(i), schedule.recorder(), "replay_plan");
-        auto& labeled = urd::builder_of(plan.successors.emplace_back(), states.builders()) = states.insert(successor);
+        auto& labeled = urd::builder_of(plan.successors.emplace_back(), states.builders()) = states.insert(successor).release();
         node = urd::resolve(urd::built(labeled.node), std::as_const(states));
     }
     schedule.finish(plan, node, *environment.axiom_evaluator(), "replay_plan");
@@ -252,5 +252,4 @@ template PlanBuilder<DeterministicTag, GroundTag>
 replay_transitions(Environment<DeterministicTag, GroundTag>&, const NodeBuilderView<GroundTag>&, std::span<const TransitionVariantChildView<GroundTag>>);
 template PlanBuilder<DeterministicTag, LiftedTag>
 replay_transitions(Environment<DeterministicTag, LiftedTag>&, const NodeBuilderView<LiftedTag>&, std::span<const TransitionVariantChildView<LiftedTag>>);
-
 }

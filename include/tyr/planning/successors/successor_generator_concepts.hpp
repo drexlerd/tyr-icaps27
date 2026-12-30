@@ -52,7 +52,6 @@ struct ActionBindingFilter
 /// Callers keep those builders alive and unchanged for as long as their views are used.
 template<TaskKind Kind>
 using SuccessorBuilders = urd::Sequence<StateBuilder<Kind>, urd::stable_refs>;
-
 }
 
 #endif

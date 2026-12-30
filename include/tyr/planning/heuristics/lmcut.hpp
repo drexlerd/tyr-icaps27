@@ -18,8 +18,8 @@
 namespace tyr::planning
 {
 
-template<TaskKind Kind, typename V>
-class LMCutHeuristic : public Heuristic<Kind, V>
+template<TaskKind Kind>
+class LMCutHeuristic : public Heuristic<Kind>
 {
 public:
     /// Its relaxation reads no durative action, open action or timed initial literal: it takes no temporal task.
@@ -27,7 +27,9 @@ public:
     static constexpr bool handles_temporal = false;
 
     /// With positive_normal_form, the relaxation keeps negated and derived conditions (ground tasks only).
-    LMCutHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool positive_normal_form = false);
+    LMCutHeuristic(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool positive_normal_form = default_positive_normal_form<Kind>);
+    /// Evaluates `program`, one without split rules, which it may share with other heuristics.
+    explicit LMCutHeuristic(RPGProgramPtr<Kind> program);
     ~LMCutHeuristic() override;
 
     LMCutHeuristic(const LMCutHeuristic&) = delete;
@@ -35,15 +37,17 @@ public:
     LMCutHeuristic(LMCutHeuristic&&) noexcept;
     LMCutHeuristic& operator=(LMCutHeuristic&&) noexcept;
 
-    static LMCutHeuristicPtr<Kind, V> create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool positive_normal_form = false);
+    static LMCutHeuristicPtr<Kind>
+    create(TaskPtr<Kind> task, CostMode cost_mode = CostMode::UNIT, bool positive_normal_form = default_positive_normal_form<Kind>);
+    static LMCutHeuristicPtr<Kind> create(RPGProgramPtr<Kind> program);
 
-    using Heuristic<Kind, V>::evaluate;
+    using Heuristic<Kind>::evaluate;
 
     [[nodiscard]] const Task<Kind>* task() const noexcept override;
 
     void set_goal(formalism::ConjunctiveConditionView<GroundTag> goal) override;
-    ygg::float_t evaluate(const V& state) override;
-    [[nodiscard]] HeuristicPtr<Kind, V> make_worker() const override;
+    ygg::float_t evaluate(const StateBuilderView<Kind>& state) override;
+    [[nodiscard]] HeuristicPtr<Kind> make_worker() const override;
     fmt::format_context::iterator format_statistics(fmt::format_context& ctx) const override;
 
 private:

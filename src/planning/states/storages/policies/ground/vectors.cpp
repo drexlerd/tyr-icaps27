@@ -264,5 +264,4 @@ void StateComponentRepository<AtomStorage<GroundTag>, Vectors<Dense, Tags...>, T
 
 template class StateComponentRepository<FactStorage<GroundTag>, StateStoragePolicy<GroundTag>, true>;
 template class StateComponentRepository<AtomStorage<GroundTag>, StateStoragePolicy<GroundTag>, true>;
-
 }

@@ -8,7 +8,7 @@ Tyr is designed to address several challenges in modern planning systems:
 
 3. **Expressive planning formalisms**: classical, numeric, nondeterministic, probabilistic, and temporal planning, and their combinations (see [Supported PDDL Features](https://planning-and-learning.github.io/tyr/pddl-support.html)).
 
-4. **Search out of the box**: breadth-first search, A*, GBFS, IW and SIW, with classic heuristics up to LM-cut.
+4. **Search out of the box**: breadth-first search, (weighted) A*, GBFS, IW and SIW, with classic heuristics from goal count and landmark count to LM-cut.
 
 5. **From laptop to cluster**: run the searches in parallel, either K-parallel with threads in shared memory or hash-distributed over threads in shared memory, MPI processes in distributed memory, or both.
 
@@ -420,7 +420,7 @@ const auto metric = root.metric();
 
 - **Nature models**: Each kind of uncertainty is an environment over the same successor generator: deterministic, nondeterministic (`oneof`, outcomes without probabilities), probabilistic (outcomes with probabilities), and general (an adversary choosing a distribution and chance choosing an outcome, in any nesting). The steps that close a successor's states under the axioms, check it and store it are shared by all of them.
 
-- **Search and heuristics**: Breadth-first search, eager A*, lazy GBFS, IW and SIW run on the deterministic environment, for ground and lifted tasks alike. The relaxed planning graph heuristics (h^max, h^add, h^FF) and LM-cut are computed by the Datalog engine; for temporal tasks the relaxed planning graph is built over snap-actions, following POPF and COLIN (Coles et al., ICAPS 2010; JAIR 2012). By default they ignore negated and derived conditions. With `positive_normal_form` (`--positive-normal-form`) they keep them on ground tasks: the relaxation then applies the axioms and represents negated atoms by complementary ones.
+- **Search and heuristics**: Breadth-first search, eager A*, lazy GBFS, IW and SIW run on the deterministic environment, for ground and lifted tasks alike. A* takes a weight on the heuristic and a bound on the plan cost, for anytime search. The landmark count (as in LAMA) counts the fact landmarks a path still has to reach; it runs in sequential searches. The relaxed planning graph heuristics (h^max, h^add, h^FF) and LM-cut are computed by the Datalog engine; for temporal tasks the relaxed planning graph is built over snap-actions, following POPF and COLIN (Coles et al., ICAPS 2010; JAIR 2012). On ground tasks they keep negated and derived conditions: the relaxation applies the axioms and represents negated atoms by complementary ones (positive normal form). `--disable-positive-normal-form` turns this off; on lifted tasks they ignore these conditions, since the complements do not scale.
 
 - **Parallelism**: Tyr parallelizes at two levels. Within the Datalog engine, evaluation is synchronous and parallel across rules and across the groundings of a rule. In search, workers share the task through layered stores (see the memory model) and either share one concurrent state repository or each own a private one, a state routed by hashing to the worker that owns it, as in HDA*. Parallel A* synchronizes its workers on f-layers by default, every worker finishing the current f-value before any starts the next, or runs them without that barrier.
 
@@ -428,9 +428,9 @@ const auto metric = root.metric();
 
 Tyr consumes native dependencies from Python packages:
 
-- `pyyggdrasil >= 0.19.0, < 0.20` for shared third-party native dependencies.
-- `pyvefr >= 0.9.0, < 0.10` for vefr's graph algorithms (k-clique enumeration in k-partite graphs).
-- `pypddl >= 1.20.0, < 1.21` for Loki's PDDL parser library, headers, and CMake package.
+- `pyyggdrasil >= 0.20.0, < 0.21` for shared third-party native dependencies.
+- `pyvefr >= 0.10.0, < 0.11` for vefr's graph algorithms (k-clique enumeration in k-partite graphs).
+- `pypddl >= 1.21.0, < 1.22` for Loki's PDDL parser library, headers, and CMake package.
 - `pypddl-datasets >= 0.0.22, < 0.1` for the PDDL benchmark data used by the C++ tests and benchmarks (resolved from its cache at CMake configure time).
 
 The shared workspace layout, layered install order, and the common
@@ -444,7 +444,7 @@ Install Tyr's native dependency providers into the active Python environment,
 then configure CMake with their native prefixes:
 
 ```console
-python -m pip install 'pyyggdrasil>=0.19.0,<0.20' 'pyvefr>=0.9.0,<0.10' 'pybrokkr>=0.5.1,<0.6' 'pypddl>=1.20.0,<1.21' 'pypddl-datasets>=0.0.24,<0.1'
+python -m pip install 'pyyggdrasil>=0.20.0,<0.21' 'pyvefr>=0.10.0,<0.11' 'pybrokkr>=0.5.1,<0.6' 'pypddl>=1.21.0,<1.22' 'pypddl-datasets>=0.0.24,<0.1'
 
 cmake -S . -B build \
   -DPython_EXECUTABLE="$(python -c 'import sys; print(sys.executable)')"

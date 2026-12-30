@@ -163,7 +163,7 @@ void expect_state_routing(const tyr::planning::TaskPtr<Kind>& task)
     EXPECT_TRUE(generator->generate_successor(tyr::tests::actions_for(*generator, initial, action), action, *repository, local));
     repository->find(local);
     axiom_evaluator->extend(local, *repository);
-    auto local_labeled = repository->insert(local);
+    auto local_labeled = repository->insert(local).release();
     const auto local_node = urd::resolve(std::move(urd::built(local_labeled.node)), *repository);
 
     const auto compatibility_node = tyr::tests::get_successor_node(*generator, initial, action, *repository, *axiom_evaluator);

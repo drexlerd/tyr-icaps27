@@ -43,7 +43,6 @@ urd::key<S> parent_key(const SuccessorHint<Kind>& hint)
     else
         return hint.parent->atom_storage;
 }
-
 }
 
 #endif

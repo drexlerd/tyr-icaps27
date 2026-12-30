@@ -13,7 +13,6 @@
 #include <string>
 #include <urd/repr/sequences/sequence.hpp>
 #include <urd/store.hpp>
-#include <variant>
 #include <vector>
 
 namespace tyr::tests
@@ -188,14 +187,6 @@ struct GroundQueueFixture
     }
 };
 
-urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>> rule_indices(const urd::Sequence<tyr::formalism::RuleView<GroundTag>>& rules)
-{
-    auto indices = urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>> {};
-    for (const auto rule : rules)
-        indices.push_back(rule.index());
-    return indices;
-}
-
 struct SolvedGroundQueue
 {
     PredicateRowViews fluent_bindings;
@@ -336,8 +327,8 @@ TEST(TyrDatalogGroundQueueTest, PositiveFluentPreconditionIndexMapsFactToWaiting
 
     ASSERT_NE(a_rules, nullptr);
     ASSERT_NE(d_rules, nullptr);
-    EXPECT_EQ(rule_indices(*a_rules), (urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>>({ fixture.ground_rules[0], fixture.ground_rules[1] })));
-    EXPECT_EQ(rule_indices(*d_rules), (urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>>({ fixture.ground_rules[2] })));
+    EXPECT_EQ(*a_rules, (urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>>({ fixture.ground_rules[0], fixture.ground_rules[1] })));
+    EXPECT_EQ(*d_rules, (urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>>({ fixture.ground_rules[2] })));
 }
 
 TEST(TyrDatalogGroundQueueTest, InitialFluentFactsSatisfyDynamicUnsatisfiedCounts)
@@ -356,7 +347,7 @@ TEST(TyrDatalogGroundQueueTest, InitialFluentFactsSatisfyDynamicUnsatisfiedCount
     const auto* a_rules = dependencies.find(a.row().index());
 
     ASSERT_NE(a_rules, nullptr);
-    EXPECT_EQ(rule_indices(*a_rules), (urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>>({ fixture.ground_rules[0] })));
+    EXPECT_EQ(*a_rules, (urd::Sequence<urd::index<tyr::formalism::Rule<GroundTag>>>({ fixture.ground_rules[0] })));
 
     ctx.initialize(fixture.initial_fluent_atoms);
     EXPECT_EQ(ctx.out().scheduler().states()[fixture.ground_rules[0].value].unsatisfied_count, 0);
@@ -443,7 +434,7 @@ TEST(TyrDatalogGroundQueueTest, GroundUsedCostOverrideDoesNotCreateEdgeCost)
     EXPECT_EQ(binding_views(ctx), binding_views({ a, b }));
     const auto* annotation = ctx.out().annotations().find(a.row().index());
     ASSERT_NE(annotation, nullptr);
-    EXPECT_EQ(datalog::cost(*annotation), 0);
+    EXPECT_EQ(annotation->cost(), 0);
 }
 
 TEST(TyrDatalogGroundQueueTest, GroundTerminationSkipsWorkWhenInitialFactsSatisfyGoal)
@@ -524,14 +515,14 @@ TEST(TyrDatalogGroundQueueTest, GroundTerminationCommitsLowestCostBucket)
     auto ctx = datalog::ProgramExecutionContext(workspace);
 
     ctx.initialize(fixture.initial_fluent_atoms);
-    ctx.out().annotations().insert_or_assign(expensive_source.row().index(), datalog::BaseAnnotation(static_cast<datalog::Cost>(2)));
+    ctx.out().annotations().insert_or_assign(expensive_source.row().index(), datalog::Annotation<GroundTag>(static_cast<datalog::Cost>(2)));
     tyr::datalog::compute_model(ctx);
 
     EXPECT_TRUE(tyr::datalog::contains(ctx.out().facts().fact_sets, goal_atom.row().index()));
     EXPECT_TRUE(tyr::datalog::contains(ctx.out().facts().fact_sets, peer_atom.row().index()));
     const auto* goal_annotation = ctx.out().annotations().find(goal_atom.row().index());
     ASSERT_NE(goal_annotation, nullptr);
-    EXPECT_EQ(datalog::cost(*goal_annotation), 0);
+    EXPECT_EQ(goal_annotation->cost(), 0);
     EXPECT_EQ(ctx.out().scheduler().statistics().num_rules_fired, 2);
 }
 
@@ -581,9 +572,9 @@ TEST(TyrDatalogGroundQueueTest, GroundRetainsFirstEqualCostWitness)
 
     const auto* annotation = ctx.out().annotations().find(goal.row().index());
     ASSERT_NE(annotation, nullptr);
-    const auto* witness = std::get_if<datalog::WitnessAnnotation<GroundTag>>(annotation);
-    ASSERT_NE(witness, nullptr);
-    EXPECT_EQ(witness->rule_key(), scheduled_first.index());
+    const auto witness = annotation->witness();
+    ASSERT_TRUE(witness);
+    EXPECT_EQ(witness.value().rule_key(), scheduled_first.index());
 }
 
 TEST(TyrDatalogGroundQueueTest, AchieverPolicyGroundRecordsDistinctRuleBindings)

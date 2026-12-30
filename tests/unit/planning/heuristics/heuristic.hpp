@@ -178,7 +178,7 @@ void expect_builtin_set_goal_reconfigures_evaluator()
     EXPECT_EQ(heuristic->evaluate(tyr::tests::built_state(initial_node)), 0);
 }
 
-template<TaskKind Kind, template<TaskKind K, typename = tyr::planning::StateBuilderView<K>> class Heuristic>
+template<TaskKind Kind, template<TaskKind K> class Heuristic>
 void expect_worker_snapshots_configured_goal()
 {
     auto context = create_preferred_action_reset_context<Kind>();
@@ -224,15 +224,16 @@ void expect_worker_has_independent_relaxed_plan()
 }
 
 /// With GENERAL costs an action costs its static function term in its binding: driving over b (2 + 3) beats flying (the
-/// nullary fee, 10); FF counts the two drives it then chooses.
-template<TaskKind Kind, template<TaskKind K, typename = tyr::planning::StateBuilderView<K>> class Heuristic>
-void expect_general_costs_read_static_function_terms(ygg::float_t expected)
+/// nullary fee, 10). GENERAL_PLUS_ONE adds 1 per drive.
+template<TaskKind Kind, template<TaskKind K> class Heuristic>
+void expect_general_costs_read_static_function_terms(ygg::float_t expected, ygg::float_t expected_plus_one)
 {
     const auto fixture = ygg::common::root_path() / "tests/support/data/planning/heuristics/static_function_costs";
     auto context = create_heuristic_context<Kind>(fixture / "domain.pddl", fixture / "problem.pddl");
     const auto state_node = owned_initial_node(*context.state_repository, *context.axiom_evaluator);
     const auto state = built_state(state_node);
     EXPECT_EQ(Heuristic<Kind>::create(context.task, CostMode::GENERAL)->evaluate(state), expected);
+    EXPECT_EQ(Heuristic<Kind>::create(context.task, CostMode::GENERAL_PLUS_ONE)->evaluate(state), expected_plus_one);
 }
 
 inline void expect_optional_eq(ygg::float_t actual, std::optional<ygg::float_t> expected)
@@ -244,7 +245,7 @@ inline void expect_optional_eq(ygg::float_t actual, std::optional<ygg::float_t> 
 }
 
 /// Evaluating alternating states replaces the previous relaxed model each time.
-template<TaskKind Kind, template<TaskKind K, typename = tyr::planning::StateBuilderView<K>> class Heuristic>
+template<TaskKind Kind, template<TaskKind K> class Heuristic>
 void expect_alternating_states_replace_previous_model()
 {
     auto context = create_preferred_action_reset_context<Kind>();
@@ -280,7 +281,7 @@ auto create_heuristic(const auto& task, const HeuristicExpectation& configuratio
 }
 
 /// The heuristic value of the initial state matches the fixture for each configuration.
-template<TaskKind Kind, template<TaskKind K, typename = tyr::planning::StateBuilderView<K>> class Heuristic>
+template<TaskKind Kind, template<TaskKind K> class Heuristic>
 void check_heuristic_case(const HeuristicCase& test_case)
 {
     auto context = create_heuristic_context<Kind>(test_case.domain_file, test_case.task_file);

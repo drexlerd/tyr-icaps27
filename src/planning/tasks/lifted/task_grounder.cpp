@@ -19,6 +19,7 @@
 #include "tyr/formalism/function_term_view.hpp"
 #include "tyr/formalism/function_view.hpp"
 #include "tyr/formalism/grounding_context.hpp"
+#include "tyr/formalism/insert_row.hpp"
 #include "tyr/formalism/literal_view.hpp"
 #include "tyr/formalism/multi_operator_view.hpp"
 #include "tyr/formalism/numeric_effect_view.hpp"
@@ -131,7 +132,7 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
 
     auto initial_atoms = formalism::AtomViewList<GroundTag, formalism::FluentTag> {};
     for (const auto atom : task.atoms(formalism::FluentTag {}))
-        initial_atoms.push_back(repository->view(urd::copy(atom, *repository, builder)));
+        initial_atoms.push_back(urd::copy(atom, *repository, builder));
 
     /**
      * Create ground atoms
@@ -143,20 +144,10 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
         // The program adds no fluent predicates; its derived ones follow the task's (dense indices).
         const auto num_derived_predicates = num_task_derived_predicates(task);
         for (const auto binding : datalog::rows(fluent_fact_sets))
-        {
-            auto atom = formalism::checkout<formalism::Atom<GroundTag, formalism::FluentTag>>(builder);
-            atom->row = urd::copy(binding, *repository, builder);
-            fluent_atoms.push_back(repository->insert(*atom, builder).first);
-        }
+            fluent_atoms.push_back(formalism::insert_ground(binding, *repository, builder));
         for (const auto binding : datalog::rows(derived_fact_sets))
-        {
             if (binding.relation().index().value < num_derived_predicates)
-            {
-                auto atom = formalism::checkout<formalism::Atom<GroundTag, formalism::DerivedTag>>(builder);
-                atom->row = urd::copy(binding, *repository, builder);
-                derived_atoms.push_back(repository->insert(*atom, builder).first);
-            }
-        }
+                derived_atoms.push_back(formalism::insert_ground(binding, *repository, builder));
     }
     std::sort(fluent_atoms.begin(), fluent_atoms.end());
     std::sort(derived_atoms.begin(), derived_atoms.end());
@@ -176,12 +167,12 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
         const auto add_literal = [&](const auto& literal)
         {
             if (literal.polarity())
-                added.insert(repository->view(urd::copy(literal.atom(), *repository, builder)));
+                added.insert(urd::copy(literal.atom(), *repository, builder));
         };
         for (const auto timed_literal : task.timed_literals())
             for (const auto fact : timed_literal.add_facts())
                 if (const auto atom = fact.atom())
-                    added.insert(repository->view(urd::copy(*atom, *repository, builder)));
+                    added.insert(urd::copy(*atom, *repository, builder));
         for (const auto outcome : task.initial_outcomes())
             for (const auto literal : outcome.literals())
                 add_literal(literal);
@@ -193,7 +184,7 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
     auto static_atoms = urd::Sequence<urd::index<formalism::Atom<GroundTag, formalism::StaticTag>>, urd::flat>();  // the static state's
     for (const auto atom : task.atoms(formalism::StaticTag {}))
     {
-        const auto copied = repository->view(urd::copy(atom, *repository, builder));
+        const auto copied = urd::copy(atom, *repository, builder);
         urd::append(ground_task.static_atoms, copied);
         static_atoms.push_back(copied.index());
     }
@@ -204,16 +195,16 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
     auto static_fterm_values = urd::Sequence<urd::index<formalism::FunctionTermValue<GroundTag, formalism::StaticTag>>, urd::flat>();
     for (const auto fterm_value : task.fterm_values(formalism::StaticTag {}))
     {
-        const auto copied = repository->view(urd::copy(fterm_value, *repository, builder));
+        const auto copied = urd::copy(fterm_value, *repository, builder);
         urd::append(ground_task.static_fterm_values, copied);
         static_fterm_values.push_back(copied.index());
     }
     for (const auto fterm_value : task.fterm_values(formalism::FluentTag {}))
         urd::append(ground_task.fluent_fterm_values, urd::copy(fterm_value, *repository, builder));
     if (const auto fterm_value = task.total_cost_fterm_value(); fterm_value.has_value())
-        ground_task.total_cost_fterm_value = urd::copy(*fterm_value, *repository, builder);
+        urd::assign(ground_task.total_cost_fterm_value, urd::copy(*fterm_value, *repository, builder));
     if (task.metric())
-        ground_task.metric = urd::copy(task.metric().value(), *repository, builder);
+        urd::assign(ground_task.metric, urd::copy(task.metric().value(), *repository, builder));
     for (const auto axiom : task.axioms())
         urd::append(ground_task.axioms, urd::copy(axiom, *repository, builder));
     for (const auto outcome : task.initial_outcomes())
@@ -225,7 +216,7 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
     {
         const auto ground_fact = [&](const auto& fact)
         {
-            const auto ground = fdr_context->fact(repository->view(urd::copy(fact.atom().value(), *repository, builder)));
+            const auto ground = fdr_context->fact(urd::copy(fact.atom().value(), *repository, builder));
             return urd::data<formalism::FDRFact<formalism::FluentTag>>(ground.variable().index(), ground.value());
         };
         auto record = formalism::checkout<formalism::TimedLiteral>(builder);
@@ -242,7 +233,7 @@ std::shared_ptr<formalism::FDRContext> ground_task_records(Task<LiftedTag>& lift
 
     /// --- Create FDR fluent facts
     for (const auto atom : task.atoms(formalism::FluentTag {}))
-        if (const auto fact = std::as_const(*fdr_context).fact(repository->view(urd::copy(atom, *repository, builder))))
+        if (const auto fact = std::as_const(*fdr_context).fact(urd::copy(atom, *repository, builder)))
             urd::append(ground_task.fluent_facts, urd::data<formalism::FDRFact<formalism::FluentTag>>(fact->variable().index(), fact->value()));
 
     const auto static_state = StaticState(urd::resolve(static_atoms, *repository), urd::resolve(static_fterm_values, *repository));

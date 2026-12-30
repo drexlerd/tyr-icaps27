@@ -4,8 +4,10 @@
 #include "tyr/datalog/translator/positive_normal_form.hpp"
 
 #include "common.hpp"
+#include "tyr/formalism/insert_row.hpp"
 
 #include <boost/mp11.hpp>
+#include <cstddef>
 #include <fmt/format.h>
 #include <urd/repr/graphs/csr_graph.hpp>
 #include <vefr/algorithms.hpp>
@@ -50,7 +52,7 @@ public:
                 m_rules_of[head.index()].push_back(rule);
     }
 
-    PositiveNormalForm translate(std::span<const GroundRuleView> delete_rules)
+    PositiveNormalForm translate(const DeleteRules& delete_rules_of)
     {
         auto rules = PositiveNormalForm::RuleMapping {};
         auto deletes = PositiveNormalForm::RuleMapping {};
@@ -73,27 +75,28 @@ public:
                                   urd::extend(result.derived_heads, rule.derived_heads());
                               }));
 
-        // Its rules may need the complements of further atoms.
-        while (!m_open.empty())
-        {
-            const auto atom = m_open.back();
-            m_open.pop_back();
-            add_complement_rules(atom);
-        }
+        add_open_complement_rules();
 
-        // Now every fluent atom that needs a complement has one.
+        // A delete rule may need the complements of further atoms, and these further delete rules.
+        auto delete_rules = urd::Sequence<GroundRuleView> {};
+        for (auto num_complements = std::size_t { 0 }; num_complements != m_fluent_complements.size();)
+        {
+            num_complements = m_fluent_complements.size();
+            delete_rules = delete_rules_of(m_fluent_complements);
+            for (const auto rule : delete_rules)
+                create_complements(rule.body());
+            add_open_complement_rules();
+        }
         for (const auto rule : delete_rules)
-            if (std::ranges::any_of(rule.fluent_heads(), [&](const auto head) { return m_fluent_complements.contains(head.index()); }))
-                deletes.emplace(rule.index(),
-                                add_rule(
-                                    rule.cost(),
-                                    [&](BodyBuilder& body) { append_condition(body, rule.body()); },
-                                    [&](RuleBuilder& result)
-                                    {
-                                        for (const auto head : rule.fluent_heads())
-                                            if (const auto it = m_fluent_complements.find(head.index()); it != m_fluent_complements.end())
-                                                urd::append(result.fluent_heads, urd::resolve(it->second, *m_repository));
-                                    }));
+            deletes.emplace(rule.index(),
+                            add_rule(
+                                rule.cost(),
+                                [&](BodyBuilder& body) { append_condition(body, rule.body()); },
+                                [&](RuleBuilder& result)
+                                {
+                                    for (const auto head : rule.fluent_heads())
+                                        urd::append(result.fluent_heads, urd::resolve(m_fluent_complements.at(head.index()), *m_repository));
+                                }));
 
         return { m_repository->insert(*m_program, m_builder).first,
                  std::move(rules),
@@ -125,6 +128,18 @@ private:
             });
     }
 
+    /// Creates the complements that append_condition uses.
+    void create_complements(formalism::RuleBodyView<GroundTag> condition)
+    {
+        boost::mp11::mp_for_each<MutableTags>(
+            [&](auto kind)
+            {
+                for (const auto literal : condition.literals(kind))
+                    if (!literal.polarity())
+                        complement(literal.atom());
+            });
+    }
+
     template<typename AppendBody, typename AppendHeads>
     urd::index<formalism::Rule<GroundTag>> add_rule(formalism::RuleCostView<GroundTag> cost, AppendBody append_body, AppendHeads append_heads)
     {
@@ -145,6 +160,17 @@ private:
         add_rule(m_repository->insert(*no_cost, m_builder).first,
                  append_body,
                  [&](RuleBuilder& rule) { urd::append(rule.derived_heads, urd::resolve(head, *m_repository)); });
+    }
+
+    /// Adds the rules of the derived complements that have none yet, which may need the complements of further atoms.
+    void add_open_complement_rules()
+    {
+        while (!m_open.empty())
+        {
+            const auto atom = m_open.back();
+            m_open.pop_back();
+            add_complement_rules(atom);
+        }
     }
 
     /// not-p <- fails-1, ..., fails-k over the rules of p, and fails-i <- not-l for each condition l of the i-th.
@@ -208,13 +234,8 @@ private:
         const auto relation = m_repository->insert(*predicate, m_builder).first;
         urd::append((*m_program).*formalism::program_predicates_of<ProgramBuilder, F>, relation);
 
-        auto row = formalism::checkout<ygg::Row<formalism::Predicate<F>>>(m_builder);
-        row->relation = relation;
-        for (const auto value : atom.row().values())
-            row->values.push_back(value);
-        auto result = formalism::checkout<formalism::Atom<GroundTag, F>>(m_builder);
-        result->row = m_repository->insert(*row, m_builder).first;
-        return m_repository->insert(*result, m_builder).first.index();
+        const auto row = formalism::insert_row(relation, atom.row().values(), *m_repository, m_builder);
+        return formalism::insert_ground(row, *m_repository, m_builder).index();
     }
 
     formalism::ProgramView<GroundTag> m_source;
@@ -229,9 +250,6 @@ private:
 };
 }
 
-PositiveNormalForm to_positive_normal_form(formalism::ProgramView<GroundTag> program,
-                                           std::span<const formalism::RuleView<GroundTag>> delete_rules,
-                                           formalism::Repository& repository)
-{ return Translator(program, repository).translate(delete_rules); }
-
+PositiveNormalForm to_positive_normal_form(formalism::ProgramView<GroundTag> program, const DeleteRules& delete_rules_of, formalism::Repository& repository)
+{ return Translator(program, repository).translate(delete_rules_of); }
 }

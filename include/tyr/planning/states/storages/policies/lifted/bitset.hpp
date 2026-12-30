@@ -136,7 +136,6 @@ public:
     [[nodiscard]] StoredStorage<AtomStorage<LiftedTag>, StateComponentRepository> operator[](urd::key<AtomStorage<LiftedTag>> key) const noexcept
     { return { *this, key }; }
 };
-
 }
 
 #endif

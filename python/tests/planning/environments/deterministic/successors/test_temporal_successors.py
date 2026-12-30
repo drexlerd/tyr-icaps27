@@ -73,7 +73,7 @@ def _successors(module: ModuleType, task: ground.Task | lifted.Task) -> tuple[li
         evaluator.extend(successor, repository)
         if not generator.applicable(successor, repository):
             return
-        kept = repository.insert(successor).view(repository)
+        kept = repository.insert(successor)
         outcomes = kept.outcomes()
         assert len(outcomes) == 1
         label, node = kept.label(), outcomes[0].node()

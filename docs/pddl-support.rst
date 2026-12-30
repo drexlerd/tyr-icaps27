@@ -70,8 +70,8 @@ it by an equality. Values therefore never depend on a duration still open. Of th
 ``?duration`` elsewhere (the four that read it in effects fix it at the start).
 
 A ``when`` whose condition is at the start or over all and whose effect is at the end is enabled at the start where the
-start part holds (``Timeline.enabled``, part of the state), disabled when the over-all part fails while the action
-runs, and applied at the end where the end part holds.
+start part holds (``Timeline.enabled``, part of the state), disabled by the transition that leaves a state in which the
+over-all part fails while the action runs, and applied at the end where the end part holds.
 
 A state carries its temporal network, not fixed times; a plan gets a schedule (``Plan.times()``: each step's time;
 ``Plan.durations()``: each start's duration): its steps are replayed with each happening's network recorded into one
@@ -144,9 +144,9 @@ are transitions (an action applied or started, a durative action ended, the next
 The search algorithms take a temporal task in the deterministic environment: ``astar_eager``, ``brfs`` and
 ``gbfs_lazy`` (sequential and parallel) expand temporal states (a state's temporal network is part of its identity),
 and under ``(minimize (total-time))`` a plan's cost is its makespan. ``iw`` and ``siw`` reject a temporal task
-(``ValueError``): IW's novelty reads a state's atoms, not its open actions. Of the heuristics, ``blind`` and
-``goal count`` take a temporal task; the relaxed planning graph heuristics (``add``, ``max``, ``FF``) and ``LM-cut``
-reject one, as their relaxation reads no durative action, open action or timed initial literal.
+(``ValueError``): IW's novelty reads a state's atoms, not its open actions. Of the heuristics, ``blind``,
+``goal count`` and the relaxed planning graph heuristics (``add``, ``max``, ``FF``) take a temporal task, the latter by
+relaxing its snap-actions; ``LM-cut`` and the landmark count reject one.
 
 Nodes carry what solvers read: their state (its fluent facts, derived atoms, numeric values, temporal part with its
 durations' bounds), their metric with its direction and cost, and their accumulators; an outcome where chance acts

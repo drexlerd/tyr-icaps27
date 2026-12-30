@@ -32,5 +32,4 @@ OwnedNodeBuilderView<Kind> StateRepository<Kind>::initial_node(AxiomEvaluator<Ki
 
 template OwnedNodeBuilderView<GroundTag> StateRepository<GroundTag>::initial_node(AxiomEvaluator<GroundTag>&);
 template OwnedNodeBuilderView<LiftedTag> StateRepository<LiftedTag>::initial_node(AxiomEvaluator<LiftedTag>&);
-
 }

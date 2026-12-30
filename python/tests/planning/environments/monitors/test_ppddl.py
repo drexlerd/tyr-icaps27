@@ -78,7 +78,7 @@ def test_a_probabilistic_initial_state_is_the_initial_distribution(module: Modul
     )
     environment.axiom_evaluator().extend(initial, environment.state_repository())
     stored = environment.state_repository().insert(initial)
-    assert len(stored.view(environment.state_repository()).outcomes()) == 6
+    assert len(stored.outcomes()) == 6
     with pytest.raises(ValueError, match="deterministic"):
         module.deterministic.Environment(*_services(module, task))
 

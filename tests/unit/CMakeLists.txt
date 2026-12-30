@@ -124,11 +124,13 @@ target_link_libraries(datalog_lifted_solver PRIVATE Boost::iostreams Boost::json
 add_gtest(datalog_lifted_delta_kckp "datalog/lifted/kckp/delta_kckp.cpp")
 
 
-foreach(heuristic rpg_max rpg_add rpg_ff lmcut positive_normal_form)
+foreach(heuristic rpg_max rpg_add rpg_ff lmcut landmark_count positive_normal_form)
     add_gtest(planning_heuristics_${heuristic} "planning/heuristics/${heuristic}.cpp")
     target_link_libraries(planning_heuristics_${heuristic} PRIVATE Boost::json)
 endforeach()
 target_link_libraries(planning_heuristics_lmcut PRIVATE urd::count_allocations)
+add_gtest(planning_landmarks "planning/landmarks.cpp")
+target_link_libraries(planning_landmarks PRIVATE Boost::json)
 
 foreach(algorithm brfs astar_eager gbfs_lazy iw siw)
     add_gtest(planning_algorithms_${algorithm}_statistics "planning/environments/deterministic/algorithms/${algorithm}/statistics.cpp")

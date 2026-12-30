@@ -175,12 +175,13 @@ bool SuccessorGenerator<Kind>::write_timed_literal_successor(const Source& node,
                                                              Recording& recording)
 {
     validate_task<Kind>(*m_impl, node);
+    const auto state = node.state().unpack();
     auto written = DeterministicOutcome<Kind> { &out, false };
     timed_literal_transition(
         m_impl->evaluator.transitions,
         node,
         repository,
-        [&](const Builder& state, TimelineBuilder& timeline) { return monitor_open_actions<Kind>(*m_impl, repository, state, timeline); },
+        [&](TimelineBuilder& timeline) { monitor_open_actions<Kind>(*m_impl, repository, state_context_of(node, state), timeline); },
         recording,
         written);
     return written.written;
@@ -269,12 +270,13 @@ template<NatureEnvironment E>
 void SuccessorGenerator<Kind>::generate_timed_literal_successor(const Source& node, const StateRepository<Kind>& repository, SuccessorBuilder<E, Kind>& out)
 {
     validate_task<Kind>(*m_impl, node);
+    const auto state = node.state().unpack();
     auto nothing = NoRecording {};
     timed_literal_transition(
         m_impl->evaluator.transitions,
         node,
         repository,
-        [&](const Builder& state, TimelineBuilder& timeline) { return monitor_open_actions<Kind>(*m_impl, repository, state, timeline); },
+        [&](TimelineBuilder& timeline) { monitor_open_actions<Kind>(*m_impl, repository, state_context_of(node, state), timeline); },
         nothing,
         out);
 }

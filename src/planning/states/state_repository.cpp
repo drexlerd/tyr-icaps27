@@ -148,7 +148,6 @@ void rebuild_found_parts(StateBuilder<Kind>& state, const StateView<Kind>& store
     urd::builder_of(state.atom_storage, builders);
     state.assign_extended_part(stored);
 }
-
 }
 
 template<TaskKind Kind>

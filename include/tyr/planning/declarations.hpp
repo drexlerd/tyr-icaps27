@@ -48,6 +48,11 @@ struct PlanReconstructionPolicy;
 template<TaskKind Kind>
 class Task;
 
+/// Whether the relaxed plan heuristics keep negated and derived conditions unless told otherwise: on ground tasks, the only
+/// ones that support it.
+template<TaskKind Kind>
+inline constexpr bool default_positive_normal_form = std::same_as<Kind, GroundTag>;
+
 /// The tags of a state's storages, values its record holds (state_data.hpp): its fluent facts, its derived atoms and its
 /// numeric values. A storage's record holds it packed, its builder unpacked (state_storage.hpp).
 template<TaskKind Kind>
@@ -417,46 +422,52 @@ using AxiomEvaluatorPtr = std::shared_ptr<AxiomEvaluator<Kind>>;
 template<TaskKind Kind>
 using StateBuilderHandle = urd::handle<StateBuilder<Kind>>;
 
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
 class Heuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using HeuristicPtr = std::shared_ptr<Heuristic<Kind, V>>;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
+using HeuristicPtr = std::shared_ptr<Heuristic<Kind>>;
+template<TaskKind Kind>
 class BlindHeuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using BlindHeuristicPtr = std::shared_ptr<BlindHeuristic<Kind, V>>;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
+using BlindHeuristicPtr = std::shared_ptr<BlindHeuristic<Kind>>;
+template<TaskKind Kind>
 class GoalCountHeuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using GoalCountHeuristicPtr = std::shared_ptr<GoalCountHeuristic<Kind, V>>;
+template<TaskKind Kind>
+using GoalCountHeuristicPtr = std::shared_ptr<GoalCountHeuristic<Kind>>;
+template<TaskKind Kind>
+class LandmarkCountHeuristic;
+template<TaskKind Kind>
+using LandmarkCountHeuristicPtr = std::shared_ptr<LandmarkCountHeuristic<Kind>>;
 template<TaskKind Kind>
 class RPGProgram;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
+using RPGProgramPtr = std::shared_ptr<RPGProgram<Kind>>;
+template<TaskKind Kind>
 class AddRPGHeuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using AddRPGHeuristicPtr = std::shared_ptr<AddRPGHeuristic<Kind, V>>;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
+using AddRPGHeuristicPtr = std::shared_ptr<AddRPGHeuristic<Kind>>;
+template<TaskKind Kind>
 class FFRPGHeuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using FFRPGHeuristicPtr = std::shared_ptr<FFRPGHeuristic<Kind, V>>;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
+using FFRPGHeuristicPtr = std::shared_ptr<FFRPGHeuristic<Kind>>;
+template<TaskKind Kind>
 class MaxRPGHeuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using MaxRPGHeuristicPtr = std::shared_ptr<MaxRPGHeuristic<Kind, V>>;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
+using MaxRPGHeuristicPtr = std::shared_ptr<MaxRPGHeuristic<Kind>>;
+template<TaskKind Kind>
 class LMCutHeuristic;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using LMCutHeuristicPtr = std::shared_ptr<LMCutHeuristic<Kind, V>>;
+template<TaskKind Kind>
+using LMCutHeuristicPtr = std::shared_ptr<LMCutHeuristic<Kind>>;
 
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
 class PruningStrategy;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using PruningStrategyPtr = std::shared_ptr<PruningStrategy<Kind, V>>;
+template<TaskKind Kind>
+using PruningStrategyPtr = std::shared_ptr<PruningStrategy<Kind>>;
 
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
+template<TaskKind Kind>
 class GoalStrategy;
-template<TaskKind Kind, typename V = StateBuilderView<Kind>>
-using GoalStrategyPtr = std::shared_ptr<GoalStrategy<Kind, V>>;
+template<TaskKind Kind>
+using GoalStrategyPtr = std::shared_ptr<GoalStrategy<Kind>>;
 
 class Statistics;
 class ProgressStatistics;

@@ -141,7 +141,7 @@ urd::Sequence<Summary> initial_successors(const planning::TaskPtr<Kind>& task)
                                        state_repository->find(successor);
                                        axiom_evaluator->extend(successor, *state_repository);
                                        EXPECT_TRUE(generator->applicable(successor, *state_repository));
-                                       const auto interned = state_repository->insert(successor);
+                                       const auto interned = state_repository->insert(successor).release();
                                        summarize(urd::resolve(interned, std::as_const(*state_repository)));
                                        EXPECT_EQ(result[result.size() - 2], result.back());
                                        result.pop_back();
@@ -339,7 +339,7 @@ void expect_environments_agree(const planning::TaskPtr<Kind>& task)
         c.state_repository->find(successor);
         c.axiom_evaluator->extend(successor, *c.state_repository);
         EXPECT_TRUE(c.generator->applicable(successor, *c.state_repository));
-        const auto labeled = c.state_repository->insert(successor);
+        const auto labeled = c.state_repository->insert(successor).release();
         deterministic.push_back(urd::built(urd::built(labeled.node).state).index);
     };
     EXPECT_TRUE(deterministic_environment.for_each_successor(c.initial_node, keep_state));
@@ -412,7 +412,7 @@ void expect_environments_agree(const planning::TaskPtr<Kind>& task)
                                                                              c.state_repository->find(successor);
                                                                              c.axiom_evaluator->extend(successor, *c.state_repository);
                                                                              EXPECT_TRUE(c.generator->applicable(successor, *c.state_repository));
-                                                                             const auto interned = c.state_repository->insert(successor);
+                                                                             const auto interned = c.state_repository->insert(successor).release();
                                                                              general.push_back(urd::built(urd::built(interned.node).state).index);
                                                                          }
                                                                          else
@@ -452,7 +452,7 @@ void expect_environments_agree(const planning::TaskPtr<Kind>& task)
             {
                 d.state_repository->find(successor);
                 d.axiom_evaluator->extend(successor, *d.state_repository);
-                registered.push_back(urd::built(urd::built(d.state_repository->insert(successor).node).state).index);
+                registered.push_back(urd::built(urd::built(d.state_repository->insert(successor).release().node).state).index);
             }));
         EXPECT_EQ(registered, all);
 

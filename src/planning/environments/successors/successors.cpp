@@ -472,7 +472,7 @@ void keep(SuccessorBuilder<E, Kind>& successor,
     if (!generator.applicable(successor, repository))
         return;
     if (insert)
-        out.emplace_back(repository.insert(successor), &repository);
+        out.push_back(repository.insert(successor));
     else
         out.emplace_back(std::exchange(successor, {}), &repository);
 }
@@ -767,7 +767,7 @@ void StateRepository<Kind>::find(S& successor)
 
 template<TaskKind Kind>
 template<EnvironmentTag E>
-SuccessorBuilder<E, Kind> StateRepository<Kind>::insert(SuccessorBuilder<E, Kind>& successor)
+OwnedSuccessorBuilderView<E, Kind> StateRepository<Kind>::insert(SuccessorBuilder<E, Kind>& successor)
 {
     detail::for_each_state(successor,
                            [&](StateBuilder<Kind>& state)
@@ -775,7 +775,7 @@ SuccessorBuilder<E, Kind> StateRepository<Kind>::insert(SuccessorBuilder<E, Kind
                                if (state.index.is_none())
                                    this->insert(state);
                            });
-    return std::exchange(successor, {});
+    return urd::resolve(std::exchange(successor, {}), std::as_const(*this));
 }
 
 template<TaskKind Kind>
@@ -925,7 +925,7 @@ template bool SuccessorGenerator<LiftedTag>::applicable<SuccessorBuilder<General
                                                                                                  const StateRepository<LiftedTag>&);
 template void StateRepository<LiftedTag>::find<SuccessorBuilder<GeneralTag, LiftedTag>>(SuccessorBuilder<GeneralTag, LiftedTag>&);
 
-template SuccessorBuilder<NondeterministicTag, GroundTag>
+template OwnedSuccessorBuilderView<NondeterministicTag, GroundTag>
 StateRepository<GroundTag>::insert<NondeterministicTag>(SuccessorBuilder<NondeterministicTag, GroundTag>&);
 template class Environment<NondeterministicTag, GroundTag>;
 template SuccessorBuilder<NondeterministicTag, GroundTag>
@@ -933,21 +933,22 @@ Environment<NondeterministicTag, GroundTag>::successor<TransitionLabel<GroundTag
 template SuccessorBuilder<NondeterministicTag, GroundTag>
 Environment<NondeterministicTag, GroundTag>::successor<TransitionVariantChildView<GroundTag>>(const NodeBuilderView<GroundTag>&,
                                                                                               const TransitionVariantChildView<GroundTag>&);
-template SuccessorBuilder<ProbabilisticTag, GroundTag> StateRepository<GroundTag>::insert<ProbabilisticTag>(SuccessorBuilder<ProbabilisticTag, GroundTag>&);
+template OwnedSuccessorBuilderView<ProbabilisticTag, GroundTag>
+StateRepository<GroundTag>::insert<ProbabilisticTag>(SuccessorBuilder<ProbabilisticTag, GroundTag>&);
 template class Environment<ProbabilisticTag, GroundTag>;
 template SuccessorBuilder<ProbabilisticTag, GroundTag>
 Environment<ProbabilisticTag, GroundTag>::successor<TransitionLabel<GroundTag>>(const NodeBuilderView<GroundTag>&, const TransitionLabel<GroundTag>&);
 template SuccessorBuilder<ProbabilisticTag, GroundTag>
 Environment<ProbabilisticTag, GroundTag>::successor<TransitionVariantChildView<GroundTag>>(const NodeBuilderView<GroundTag>&,
                                                                                            const TransitionVariantChildView<GroundTag>&);
-template SuccessorBuilder<GeneralTag, GroundTag> StateRepository<GroundTag>::insert<GeneralTag>(SuccessorBuilder<GeneralTag, GroundTag>&);
+template OwnedSuccessorBuilderView<GeneralTag, GroundTag> StateRepository<GroundTag>::insert<GeneralTag>(SuccessorBuilder<GeneralTag, GroundTag>&);
 template class Environment<GeneralTag, GroundTag>;
 template std::optional<GeneralSuccessor<GroundTag>>
 Environment<GeneralTag, GroundTag>::successor<TransitionLabel<GroundTag>>(const NodeBuilderView<GroundTag>&, const TransitionLabel<GroundTag>&);
 template std::optional<GeneralSuccessor<GroundTag>>
 Environment<GeneralTag, GroundTag>::successor<TransitionVariantChildView<GroundTag>>(const NodeBuilderView<GroundTag>&,
                                                                                      const TransitionVariantChildView<GroundTag>&);
-template SuccessorBuilder<NondeterministicTag, LiftedTag>
+template OwnedSuccessorBuilderView<NondeterministicTag, LiftedTag>
 StateRepository<LiftedTag>::insert<NondeterministicTag>(SuccessorBuilder<NondeterministicTag, LiftedTag>&);
 template class Environment<NondeterministicTag, LiftedTag>;
 template SuccessorBuilder<NondeterministicTag, LiftedTag>
@@ -955,14 +956,15 @@ Environment<NondeterministicTag, LiftedTag>::successor<TransitionLabel<LiftedTag
 template SuccessorBuilder<NondeterministicTag, LiftedTag>
 Environment<NondeterministicTag, LiftedTag>::successor<TransitionVariantChildView<LiftedTag>>(const NodeBuilderView<LiftedTag>&,
                                                                                               const TransitionVariantChildView<LiftedTag>&);
-template SuccessorBuilder<ProbabilisticTag, LiftedTag> StateRepository<LiftedTag>::insert<ProbabilisticTag>(SuccessorBuilder<ProbabilisticTag, LiftedTag>&);
+template OwnedSuccessorBuilderView<ProbabilisticTag, LiftedTag>
+StateRepository<LiftedTag>::insert<ProbabilisticTag>(SuccessorBuilder<ProbabilisticTag, LiftedTag>&);
 template class Environment<ProbabilisticTag, LiftedTag>;
 template SuccessorBuilder<ProbabilisticTag, LiftedTag>
 Environment<ProbabilisticTag, LiftedTag>::successor<TransitionLabel<LiftedTag>>(const NodeBuilderView<LiftedTag>&, const TransitionLabel<LiftedTag>&);
 template SuccessorBuilder<ProbabilisticTag, LiftedTag>
 Environment<ProbabilisticTag, LiftedTag>::successor<TransitionVariantChildView<LiftedTag>>(const NodeBuilderView<LiftedTag>&,
                                                                                            const TransitionVariantChildView<LiftedTag>&);
-template SuccessorBuilder<GeneralTag, LiftedTag> StateRepository<LiftedTag>::insert<GeneralTag>(SuccessorBuilder<GeneralTag, LiftedTag>&);
+template OwnedSuccessorBuilderView<GeneralTag, LiftedTag> StateRepository<LiftedTag>::insert<GeneralTag>(SuccessorBuilder<GeneralTag, LiftedTag>&);
 template class Environment<GeneralTag, LiftedTag>;
 template std::optional<GeneralSuccessor<LiftedTag>>
 Environment<GeneralTag, LiftedTag>::successor<TransitionLabel<LiftedTag>>(const NodeBuilderView<LiftedTag>&, const TransitionLabel<LiftedTag>&);
@@ -970,7 +972,8 @@ template std::optional<GeneralSuccessor<LiftedTag>>
 Environment<GeneralTag, LiftedTag>::successor<TransitionVariantChildView<LiftedTag>>(const NodeBuilderView<LiftedTag>&,
                                                                                      const TransitionVariantChildView<LiftedTag>&);
 
-template SuccessorBuilder<DeterministicTag, GroundTag> StateRepository<GroundTag>::insert<DeterministicTag>(SuccessorBuilder<DeterministicTag, GroundTag>&);
+template OwnedSuccessorBuilderView<DeterministicTag, GroundTag>
+StateRepository<GroundTag>::insert<DeterministicTag>(SuccessorBuilder<DeterministicTag, GroundTag>&);
 template class Environment<DeterministicTag, GroundTag>;
 template std::optional<SuccessorBuilder<DeterministicTag, GroundTag>>
 Environment<DeterministicTag, GroundTag>::successor<TransitionLabel<GroundTag>>(const NodeBuilderView<GroundTag>&, const TransitionLabel<GroundTag>&);
@@ -985,7 +988,8 @@ template std::optional<SuccessorBuilder<DeterministicTag, GroundTag>>
 Environment<DeterministicTag, GroundTag>::successor<TransitionVariantChildView<GroundTag>>(const NodeBuilderView<GroundTag>&,
                                                                                            const TransitionVariantChildView<GroundTag>&,
                                                                                            ScheduleRecorder&);
-template SuccessorBuilder<DeterministicTag, LiftedTag> StateRepository<LiftedTag>::insert<DeterministicTag>(SuccessorBuilder<DeterministicTag, LiftedTag>&);
+template OwnedSuccessorBuilderView<DeterministicTag, LiftedTag>
+StateRepository<LiftedTag>::insert<DeterministicTag>(SuccessorBuilder<DeterministicTag, LiftedTag>&);
 template class Environment<DeterministicTag, LiftedTag>;
 template std::optional<SuccessorBuilder<DeterministicTag, LiftedTag>>
 Environment<DeterministicTag, LiftedTag>::successor<TransitionLabel<LiftedTag>>(const NodeBuilderView<LiftedTag>&, const TransitionLabel<LiftedTag>&);
@@ -1000,5 +1004,4 @@ template std::optional<SuccessorBuilder<DeterministicTag, LiftedTag>>
 Environment<DeterministicTag, LiftedTag>::successor<TransitionVariantChildView<LiftedTag>>(const NodeBuilderView<LiftedTag>&,
                                                                                            const TransitionVariantChildView<LiftedTag>&,
                                                                                            ScheduleRecorder&);
-
 }

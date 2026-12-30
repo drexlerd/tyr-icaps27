@@ -33,7 +33,6 @@ template bool
 is_dynamically_applicable(formalism::ConjunctiveConditionView<GroundTag>, const StateContext<GroundTag>&, StateBuilder<GroundTag>&, AxiomEvaluator<GroundTag>&);
 template bool
 is_dynamically_applicable(formalism::ConjunctiveConditionView<GroundTag>, const StateContext<LiftedTag>&, StateBuilder<LiftedTag>&, AxiomEvaluator<LiftedTag>&);
-
 }
 
 #ifndef TYR_HEADER_INSTANTIATION
@@ -161,7 +160,6 @@ template bool is_applicable(formalism::AxiomView<GroundTag> element, const State
 
 template bool is_dynamically_applicable(formalism::ConjunctiveConditionView<GroundTag> element, const StateContext<LiftedTag>& context);
 template bool is_dynamically_applicable(formalism::ConjunctiveConditionView<GroundTag> element, const StateContext<GroundTag>& context);
-
 }
 
 #endif

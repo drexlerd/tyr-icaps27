@@ -576,5 +576,4 @@ template void SuccessorGenerator<LiftedTag>::generate_initial_successor<Probabil
 template void SuccessorGenerator<LiftedTag>::generate_initial_successor<GeneralTag>(const Source& node,
                                                                                     const StateRepository<LiftedTag>& repository,
                                                                                     SuccessorBuilder<GeneralTag, LiftedTag>& out);
-
 }

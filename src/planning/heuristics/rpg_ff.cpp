@@ -9,6 +9,7 @@
 #include "tyr/datalog/policies/annotation.hpp"
 #include "tyr/datalog/policies/cost.hpp"
 #include "tyr/datalog/policies/termination.hpp"
+#include "tyr/planning/programs/rpg.hpp"
 
 #include <cassert>
 #include <tuple>
@@ -27,14 +28,12 @@
 namespace tyr::planning
 {
 
-template<TaskKind Kind, typename V>
-struct FFRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog::MinCostAnnotationPolicy<datalog::SumAggregation>, datalog::TerminationPolicy>
+template<TaskKind Kind>
+struct FFRPGHeuristic<Kind>::Impl : detail::MinCostEvaluator<Impl, Kind, datalog::SumAggregation>
 {
-    using Base = detail::RPGEvaluator<Impl, Kind, datalog::MinCostAnnotationPolicy<datalog::SumAggregation>, datalog::TerminationPolicy>;
+    using Base = detail::MinCostEvaluator<Impl, Kind, datalog::SumAggregation>;
 
-    Impl(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form) :
-        Base(std::move(task), cost_mode, split_rules, positive_normal_form)
-    { initialize_markings(); }
+    explicit Impl(RPGProgramPtr<Kind> program) : Base(std::move(program)) { initialize_markings(); }
 
     Impl(const Impl& source) : Base(source) { initialize_markings(); }
 
@@ -47,17 +46,19 @@ struct FFRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog:
     {
         Base::set_goal(goal);
         m_relaxed_plan.clear();
+        m_relaxed_plan_cost = 0;
         m_relaxed_ends.clear();
     }
 
-    ygg::float_t evaluate(const V& state)
+    ygg::float_t evaluate(const StateBuilderView<Kind>& state)
     {
         m_relaxed_plan.clear();
+        m_relaxed_plan_cost = 0;
         m_relaxed_ends.clear();
         return Base::evaluate(state);
     }
 
-    ygg::float_t compute_result(const V&)
+    ygg::float_t compute_result(const StateBuilderView<Kind>&)
     {
         m_predicate_markings.for_each(
             [&](auto& predicate_markings)
@@ -66,18 +67,7 @@ struct FFRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog:
                     markings.clear();
             });
 
-        if (const auto& goal = this->goal())
-        {
-            boost::mp11::mp_for_each<datalog::MutableTags>(
-                [&](auto kind)
-                {
-                    for (const auto literal : goal->literals(kind))
-                    {
-                        assert(literal.polarity());
-                        extract_relaxed_plan(literal.atom().row());
-                    }
-                });
-        }
+        this->for_each_goal_fact([&](const auto fact) { extract_relaxed_plan(fact); });
         // A binding running several times ends as often: its copies share their facts, so each goal beyond the first of
         // its ended fact counts as one more end.
         auto repeated_ends = std::size_t { 0 };
@@ -88,8 +78,8 @@ struct FFRPGHeuristic<Kind, V>::Impl : detail::RPGEvaluator<Impl, Kind, datalog:
                     ++repeated_ends;
             });
 
-        // Its snap-actions: the actions (a durative action's start), and the durative actions' ends.
-        return static_cast<ygg::float_t>(m_relaxed_plan.size() + m_relaxed_ends.size() + repeated_ends);
+        // Its snap-actions: the actions (a durative action's start), and the durative actions' ends, which cost 1 each.
+        return m_relaxed_plan_cost + static_cast<ygg::float_t>(m_relaxed_ends.size() + repeated_ends);
     }
 
     [[nodiscard]] const auto& relaxed_plan() const noexcept { return m_relaxed_plan; }
@@ -111,10 +101,8 @@ private:
         if (!markings[head.index().template get<formalism::Predicate<F>>().value].insert(head.index().template get<ygg::Row<formalism::Predicate<F>>>()).second)
             return false;
 
-        const auto* annotation = this->workspace().annotations.find(head.index());
-        if (annotation)
-            if (const auto* witness = std::get_if<datalog::WitnessAnnotation<Kind>>(annotation))
-                extract_relaxed_plan(*witness);
+        if (const auto witness = this->witness_of(head))
+            extract_relaxed_plan(*witness);
         return true;
     }
 
@@ -123,6 +111,10 @@ private:
         // A durative action's start brings its end: a plan ends what it starts (its ended fact, RunPredicates). Where the
         // evaluation stopped before deriving it (its goal reached first), the end counts without what it needs.
         if (const auto action_binding = this->action_binding(witness); action_binding && m_relaxed_plan.insert(*action_binding).second)
+        {
+            // The action's cost, as its rule has it.
+            // ponytail: chosen for several conditional effects, it costs what it does with the first one.
+            m_relaxed_plan_cost += this->rule_cost(witness);
             if (const auto ended = this->ended_fact(*action_binding))
             {
                 if (this->workspace().annotations.find(ended->index()) != nullptr)
@@ -130,6 +122,7 @@ private:
                 else
                     m_relaxed_ends.insert(*action_binding);
             }
+        }
         this->for_each_end_binding(witness, [&](const auto action_binding) { m_relaxed_ends.insert(action_binding); });
 
         this->for_each_witness_precondition(witness, [&](const auto precondition) { extract_relaxed_plan(precondition); });
@@ -141,59 +134,69 @@ private:
 
     datalog::MutableFamily<PredicateMarkings> m_predicate_markings;
     urd::Set<formalism::ActionRowView> m_relaxed_plan;
+    datalog::Cost m_relaxed_plan_cost { 0 };
     urd::Set<formalism::ActionRowView> m_relaxed_ends;  ///< The durative actions whose end it applies.
 };
 
-template<TaskKind Kind, typename V>
-FFRPGHeuristic<Kind, V>::FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form) :
-    m_impl(std::make_unique<Impl>(std::move(task), cost_mode, split_rules, positive_normal_form))
+template<TaskKind Kind>
+FFRPGHeuristic<Kind>::FFRPGHeuristic(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form) :
+    FFRPGHeuristic(RPGProgram<Kind>::create(std::move(task), cost_mode, split_rules, positive_normal_form))
 {
 }
 
-template<TaskKind Kind, typename V>
-FFRPGHeuristic<Kind, V>::FFRPGHeuristic(std::unique_ptr<Impl> impl) : m_impl(std::move(impl))
+template<TaskKind Kind>
+FFRPGHeuristic<Kind>::FFRPGHeuristic(RPGProgramPtr<Kind> program) : m_impl(std::make_unique<Impl>(std::move(program)))
 {
 }
 
-template<TaskKind Kind, typename V>
-FFRPGHeuristic<Kind, V>::~FFRPGHeuristic() = default;
+template<TaskKind Kind>
+FFRPGHeuristic<Kind>::FFRPGHeuristic(std::unique_ptr<Impl> impl) : m_impl(std::move(impl))
+{
+}
 
-template<TaskKind Kind, typename V>
-FFRPGHeuristic<Kind, V>::FFRPGHeuristic(FFRPGHeuristic&&) noexcept = default;
+template<TaskKind Kind>
+FFRPGHeuristic<Kind>::~FFRPGHeuristic() = default;
 
-template<TaskKind Kind, typename V>
-FFRPGHeuristic<Kind, V>& FFRPGHeuristic<Kind, V>::operator=(FFRPGHeuristic&&) noexcept = default;
+template<TaskKind Kind>
+FFRPGHeuristic<Kind>::FFRPGHeuristic(FFRPGHeuristic&&) noexcept = default;
 
-template<TaskKind Kind, typename V>
-FFRPGHeuristicPtr<Kind, V> FFRPGHeuristic<Kind, V>::create(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form)
-{ return std::make_shared<FFRPGHeuristic<Kind, V>>(std::move(task), cost_mode, split_rules, positive_normal_form); }
+template<TaskKind Kind>
+FFRPGHeuristic<Kind>& FFRPGHeuristic<Kind>::operator=(FFRPGHeuristic&&) noexcept = default;
 
-template<TaskKind Kind, typename V>
-const Task<Kind>* FFRPGHeuristic<Kind, V>::task() const noexcept
+template<TaskKind Kind>
+FFRPGHeuristicPtr<Kind> FFRPGHeuristic<Kind>::create(TaskPtr<Kind> task, CostMode cost_mode, bool split_rules, bool positive_normal_form)
+{ return std::make_shared<FFRPGHeuristic<Kind>>(std::move(task), cost_mode, split_rules, positive_normal_form); }
+
+template<TaskKind Kind>
+FFRPGHeuristicPtr<Kind> FFRPGHeuristic<Kind>::create(RPGProgramPtr<Kind> program)
+{ return std::make_shared<FFRPGHeuristic<Kind>>(std::move(program)); }
+
+template<TaskKind Kind>
+const Task<Kind>* FFRPGHeuristic<Kind>::task() const noexcept
 { return &m_impl->task(); }
 
-template<TaskKind Kind, typename V>
-void FFRPGHeuristic<Kind, V>::set_goal(formalism::ConjunctiveConditionView<GroundTag> goal)
+template<TaskKind Kind>
+void FFRPGHeuristic<Kind>::set_goal(formalism::ConjunctiveConditionView<GroundTag> goal)
 { m_impl->set_goal(goal); }
 
-template<TaskKind Kind, typename V>
-ygg::float_t FFRPGHeuristic<Kind, V>::evaluate(const V& state)
+template<TaskKind Kind>
+ygg::float_t FFRPGHeuristic<Kind>::evaluate(const StateBuilderView<Kind>& state)
 { return m_impl->evaluate(state); }
 
-template<TaskKind Kind, typename V>
-HeuristicPtr<Kind, V> FFRPGHeuristic<Kind, V>::make_worker() const
-{ return HeuristicPtr<Kind, V>(new FFRPGHeuristic(std::make_unique<Impl>(*m_impl))); }
+template<TaskKind Kind>
+HeuristicPtr<Kind> FFRPGHeuristic<Kind>::make_worker() const
+{ return HeuristicPtr<Kind>(new FFRPGHeuristic(std::make_unique<Impl>(*m_impl))); }
 
-template<TaskKind Kind, typename V>
-const urd::Set<formalism::ActionRowView>* FFRPGHeuristic<Kind, V>::relaxed_plan() const
+template<TaskKind Kind>
+const urd::Set<formalism::ActionRowView>* FFRPGHeuristic<Kind>::relaxed_plan() const
 { return &m_impl->relaxed_plan(); }
 
-template<TaskKind Kind, typename V>
-fmt::format_context::iterator FFRPGHeuristic<Kind, V>::format_statistics(fmt::format_context& ctx) const
+template<TaskKind Kind>
+fmt::format_context::iterator FFRPGHeuristic<Kind>::format_statistics(fmt::format_context& ctx) const
 { return m_impl->format_statistics(ctx); }
 
-template<TaskKind Kind, typename V>
-void FFRPGHeuristic<Kind, V>::absorb_statistics(const Heuristic<Kind, V>& worker)
+template<TaskKind Kind>
+void FFRPGHeuristic<Kind>::absorb_statistics(const Heuristic<Kind>& worker)
 {
     assert(dynamic_cast<const FFRPGHeuristic*>(&worker));
     m_impl->absorb_statistics(*static_cast<const FFRPGHeuristic&>(worker).m_impl);

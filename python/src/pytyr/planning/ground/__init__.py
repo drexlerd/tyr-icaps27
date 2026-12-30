@@ -51,6 +51,7 @@ from pytyr._pytyr.planning.ground import (
     Heuristic as Heuristic,
     InitialTransitionBuilder as InitialTransitionBuilder,
     InitialTransitionBuilderView as InitialTransitionBuilderView,
+    LandmarkCountHeuristic as LandmarkCountHeuristic,
     LMCutHeuristic as LMCutHeuristic,
     MatchTreeRepositoryActionVariantGround as MatchTreeRepositoryActionVariantGround,
     MatchTreeRepositoryAxiomGround as MatchTreeRepositoryAxiomGround,
@@ -114,6 +115,7 @@ from pytyr._pytyr.planning.ground import (
     VariableSelectorNodeAxiomGroundBuilderView as VariableSelectorNodeAxiomGroundBuilderView,
     VariableSelectorNodeAxiomGroundData as VariableSelectorNodeAxiomGroundData,
     VariableSelectorNodeAxiomGroundIndex as VariableSelectorNodeAxiomGroundIndex,
+    compute_fact_landmarks as compute_fact_landmarks,
     reward as reward,
 )
 from pytyr.planning.ground import (
