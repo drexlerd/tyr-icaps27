@@ -66,9 +66,15 @@ def process_invalid(_content: str, props: Props) -> None:
     props["invalid"] = int("invalid" in props)
 
 
-def process_unsolvable(_content: str, props: Props) -> None:
-    """Set `unsolvable` to 1 if the task was reported unsolvable, otherwise 0."""
-    props["unsolvable"] = int("unsolvable" in props)
+def process_unsolvable(content: str, props: Props) -> None:
+    """Set `unsolvable` to 1 if the task was proven unsolvable, otherwise 0.
+
+    A* and GBFS prove it by exhausting the search space; IW and SIW do not, since they prune states.
+    """
+    complete = re.search(r"^\[(?:ASTAR|GBFS)\] Search ended", content, re.MULTILINE)
+    status = re.search(r"^SearchResult\(status=(\w+)", content, re.MULTILINE)
+    exhausted = bool(complete and status and status.group(1) == "EXHAUSTED")
+    props["unsolvable"] = int("unsolvable" in props or exhausted or bool(status and status.group(1) == "UNSOLVABLE"))
 
 
 def add_search_time_s(_content: str, props: Props) -> None:
